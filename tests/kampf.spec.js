@@ -240,6 +240,15 @@ test('Ritter: Damen schlagen Damen, beide Farben (Dxe5 Dxe5, Modus Beide)', asyn
   expect(errors).toEqual([]);
 });
 
+test('Ritter: Könige schlagen Bauern mit Druckwelle, beide Farben (Kxd2 Kxf7, Modus Beide)', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await captures(page, '8/5P2/4k3/8/8/8/3p4/4K3 w - - 0 1',
+    [['e1', 'd2', 'kampf_koenig_blau'], ['e6', 'f7', 'kampf_koenig_rot']]);
+  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Kxd2', 'Kxf7']);
+  expect(await page.evaluate(() => window.chessApp.pieceAt('f7'))).toBe('bk');
+  expect(errors).toEqual([]);
+});
+
 test('Ritter: Springer schlagen Springer, beide Farben (Sxe5 Sxe5, Modus Beide)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '4k3/8/2n5/4n3/8/5N2/8/4K3 w - - 0 1',

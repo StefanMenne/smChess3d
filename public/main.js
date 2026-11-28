@@ -99,7 +99,7 @@ const PIECE_SET_LOOK = {
     top: 2.12, fixedView: true,
     // Kampfszenen wie in Battle Chess: Angriffs- und Sterbevideos (Farbe+Art -> Ordner mit Einzelbildern)
     // Schlagen mit Kampfvideo nur, wenn es Angriff des Schlagenden und Tod des Geschlagenen gibt
-    attacks: Object.fromEntries(['p', 'n', 'b', 'r', 'q'].flatMap((t) => ['w' + t, 'b' + t])
+    attacks: Object.fromEntries(['p', 'n', 'b', 'r', 'q', 'k'].flatMap((t) => ['w' + t, 'b' + t])
       .map((c) => [c, battleDir('angriff', c)])),
     deaths: Object.fromEntries(['p', 'n', 'b', 'r', 'q'].flatMap((t) => ['w' + t, 'b' + t])
       .map((c) => [c, battleDir('tod', c)])) },
