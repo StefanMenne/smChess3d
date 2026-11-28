@@ -58,6 +58,10 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   expect(await page.evaluate(() => window.chessApp.pieceCount())).toBe(30);   // Angreifer zählt erst nach dem Zug
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
+  // Ton: Angriff und Sterben laufen (Schalter „Ton“ in den Einstellungen ist standardmäßig an)
+  await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
+    && window.chessApp.battleState().frame > 0);
+  expect((await state(page)).sounds).toBe(2);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 40);
   await page.screenshot({ path: `${SHOTS}/kampf_4_video_mitte.png` });
   await step('videoEnde', 'kampf_5_video_letztes');

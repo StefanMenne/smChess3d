@@ -8,6 +8,7 @@
 #          erste Bild ist genau die Figur aus dem Studio, das Spiel startet das Video so früh, dass react auf den
 #          Treffer fällt (Abschneiden ergäbe einen Sprung, weil LTX die Figur schon in den ersten Bildern verändert)
 # KEY=0x00ff00 für Bilder aus dem Studio (kampf_rig.mjs), sonst das LTX-Grün
+# Danach tools/ritter/kampf_ton.sh für den Ton (schreibt meta.json neu, das hier überschreibt den Eintrag sound)
 # Chromakey auf das Grün, das LTX aus dem Reingrün der Vorlagen macht (gemessen um 07EB03), Grünstich an den Rändern entfernen (despill), dann meta.json.
 set -e
 ZIP=$1; OUT=$2; SIZE=${3:-1024}; HIT=${4:-}; [ "$HIT" = - ] && HIT=; COUNT=${5:-}; [ "$COUNT" = - ] && COUNT=; FROM=${6:-0}

@@ -118,13 +118,14 @@ const levelSel = $('level');
 const undoBtn = $('undo');
 const toonBox = $('toon');
 const renderInfoBox = $('renderInfo');
+const soundBox = $('sound');
 const statsEl = $('stats');
 
 // ---------------------------------------------------------------------------
 // Einstellungen
 // ---------------------------------------------------------------------------
 
-const settings = { toon: false, renderInfo: false, ao: false, material: { w: 'holz', b: 'palisander' } };   // Staunton: Schwarz standardmäßig Palisander
+const settings = { toon: false, renderInfo: false, ao: false, sound: true, material: { w: 'holz', b: 'palisander' } };   // Staunton: Schwarz standardmäßig Palisander
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY))); } catch { /* egal */ }
 
 function saveSettings() {
@@ -759,6 +760,7 @@ function battleFor(mover, victim) {
       g.canvas.width, g.canvas.height);
     const order = mover.color === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
     return { meta: atk.meta, count: Math.max(atk.frames.length + wait, start + n),
+      sounds: [{ buffer: atk.sound, at: wait }, { buffer: die.sound, at: start }],
       draw: (g, i) => order.forEach((d) => d(g, i)) };
   });
 }
@@ -772,10 +774,42 @@ function loadBattle(dir) {
         img.src = `${dir}/${String(i).padStart(3, '0')}.webp`;
         return img.decode().then(() => img);
       }));
-      return { frames, meta };
+      // Ton (tools/ritter/kampf_ton.sh): fehlt er oder lässt er sich nicht dekodieren, bleibt der Kampf stumm
+      const sound = meta.sound && audio
+        ? await fetch(`${dir}/${meta.sound}`).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
+          .catch(() => null)
+        : null;
+      return { frames, meta, sound };
     })());
   }
   return battleFrames.get(dir);
+}
+
+// Ton der Kampfszenen (Web Audio). Der Browser erlaubt Ton erst nach einer Nutzeraktion: beim ersten Klick bzw.
+// Tastendruck fortsetzen.
+const audio = window.AudioContext ? new AudioContext() : null;
+const audioUnlock = () => { if (audio?.state === 'suspended') audio.resume(); };
+window.addEventListener('pointerdown', audioUnlock);
+window.addEventListener('keydown', audioUnlock);
+let battleVoices = [];   // laufende Töne der Kampfszene (zum Abbrechen)
+
+// Töne zur Bildfolge starten: sounds = [{ buffer, at }] mit at = Bild, ab dem der Ton läuft
+function playSounds(sounds, fps) {
+  stopSounds();
+  if (!audio || !settings.sound) return;
+  const t0 = audio.currentTime + 0.02;
+  for (const { buffer, at } of sounds) {
+    if (!buffer) continue;
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audio.destination);
+    src.start(t0 + at / fps);
+    battleVoices.push(src);
+  }
+}
+function stopSounds() {
+  for (const src of battleVoices) { try { src.stop(); } catch { /* schon zu Ende */ } }
+  battleVoices = [];
 }
 
 // Kampfkamera zum Feld: Position und Blickziel (Blick aus Richtung Weiß, gleiche Neigung wie die Startansicht)
@@ -836,6 +870,7 @@ function drawFrame(battle, i) {
 async function playFrames(battle, fps, stale) {
   drawFrame(battle, 0);
   await checkpoint('video');
+  playSounds(battle.sounds ?? [], fps);
   await new Promise((done) => {
     const start = performance.now();
     const step = () => {
@@ -846,7 +881,7 @@ async function playFrames(battle, fps, stale) {
     };
     step();
   });
-  if (stale()) return;
+  if (stale()) { stopSounds(); return; }
   drawFrame(battle, battle.count - 1);
   await checkpoint('videoEnde');
 }
@@ -1276,6 +1311,7 @@ function newGame(fen, restore) {
   tweens.clear();
   // abgebrochene Kampfszene
   battleGate?.();
+  stopSounds();
   battleShift = null;
   battlePhase = null;
   battleScale = 1;
@@ -1383,6 +1419,13 @@ aoBox.addEventListener('change', () => {
 });
 renderInfoBox.checked = settings.renderInfo;
 statsEl.hidden = !settings.renderInfo;
+soundBox.checked = settings.sound;
+soundBox.addEventListener('change', () => {
+  settings.sound = soundBox.checked;
+  saveSettings();
+  if (!settings.sound) stopSounds();
+});
+
 renderInfoBox.addEventListener('change', () => {
   settings.renderInfo = renderInfoBox.checked;
   saveSettings();
@@ -1552,7 +1595,7 @@ window.chessApp = {
   battleStudioRigFrame,
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
-  battleState: () => ({ phase: battlePhase, frame: battleFrame, canvas: battleCanvas.style.display === 'none' ? null
+  battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, canvas: battleCanvas.style.display === 'none' ? null
     : battleCanvas.getBoundingClientRect().toJSON(), scene: renderer.domElement.getBoundingClientRect().toJSON() }),
   // Bildschirmkoordinaten (CSS-Pixel) eines Feldmittelpunkts, optional in einer Höhe darüber
   squareToScreen: (sq, height = 0) => {
