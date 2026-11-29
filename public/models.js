@@ -30,6 +30,7 @@ export async function loadModel(url) {
     stride = Math.hypot(v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 2] - v[2]);
   }
   return {
+    steps: footfalls(gltf.scene, gait),
     scene: gltf.scene,
     clips: Object.fromEntries(gltf.animations.map((c) => [c.name, c])),
     height,
@@ -39,6 +40,42 @@ export async function loadModel(url) {
     stride,
     cycle: gait ? gait.duration : 1,
   };
+}
+
+/**
+ * Zeitpunkte im Gangzyklus, an denen ein Fuß aufsetzt (für Schrittgeräusche): der Clip wird einmal abgetastet, ein
+ * Schritt ist der Moment, in dem ein Fußknochen (Foot.L/Foot.R wie in tools/rig_figur.py) von oben unter 20 % seines
+ * Hubs sinkt. Ohne Füße (Turm auf Rädern, Pferd, starre Figuren) null.
+ */
+function footfalls(scene, clip) {
+  if (!clip) return null;
+  const obj = SkeletonUtils.clone(scene);
+  // GLTFLoader entfernt Punkte aus Knotennamen (Foot.L -> FootL)
+  const feet = ['L', 'R'].map((side) => obj.getObjectByName(`Foot.${side}`) || obj.getObjectByName(`Foot${side}`));
+  if (!feet[0] || !feet[1]) return null;
+  const mixer = new THREE.AnimationMixer(obj);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const N = 120;
+  const ys = feet.map(() => []);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    action.time = clip.duration * i / N;
+    mixer.update(0);
+    obj.updateMatrixWorld(true);
+    feet.forEach((f, k) => ys[k].push(f.getWorldPosition(v).y));
+  }
+  const times = [];
+  for (const y of ys) {
+    const lo = Math.min(...y);
+    const hi = Math.max(...y);
+    if (hi - lo < 1e-4) continue;
+    const thr = lo + 0.2 * (hi - lo);
+    for (let i = 0; i < N; i++) {
+      if (y[(i + N - 1) % N] >= thr && y[i] < thr) times.push(clip.duration * i / N);
+    }
+  }
+  return times.length ? times.sort((a, b) => a - b) : null;
 }
 
 export class ModelFigure {
@@ -87,6 +124,9 @@ export class ModelFigure {
     this.anim = null;
     this.walk = null;
     this.speedScale = 1;
+    // Ereignisse für Geräusche, abgeholt mit takeEvents(): 'start' und 'end' eines Weges, 'step' beim Aufsetzen
+    this.events = [];
+    this.gaitTime = null;
     this.play('Idle', { randomStart: true });
   }
 
@@ -146,6 +186,8 @@ export class ModelFigure {
       const { segs, hops, pace } = this.segments(points);
       if (!segs.length) { done(); return; }
       this.walk = { segs, i: 0, t: 0, hops, done };
+      this.events.push('start');
+      this.gaitTime = null;
       if (hops) {
         // Hüpfen: ganze Sprünge, der Clip wird auf die Sprungdauer gestreckt und beginnt mit dem ersten Absprung
         this.play('walk', { speed: this.model.cycle / this.model.hop.time, fade: 0.05 });   // kurz überblenden, sonst fehlt der erste Sprung
@@ -156,8 +198,28 @@ export class ModelFigure {
     });
   }
 
+  /** Seit dem letzten Aufruf angefallene Ereignisse ('start', 'step', 'end'). */
+  takeEvents() {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  // Schritt melden, wenn die Zeit des Gangclips seit dem letzten Bild über einen Aufsetzpunkt gelaufen ist
+  detectSteps() {
+    const steps = this.model.steps;
+    const a = this.walk && !this.walk.hops && steps && this.actions[this.anim];
+    if (!a || !/^Walk/.test(this.anim)) { this.gaitTime = null; return; }
+    const t = a.time;
+    const p = this.gaitTime;
+    this.gaitTime = t;
+    if (p === null) return;
+    if (steps.some((s) => (t >= p ? s > p && s <= t : s > p || s <= t))) this.events.push('step');
+  }
+
   update(dt) {
     this.mixer.update(dt);
+    this.detectSteps();
     const w = this.walk;
     // Blickrichtung: unterwegs in Laufrichtung, sonst die Grundrichtung; weich nachgeführt. Starre Figuren
     // (gedrechselt) drehen sich nie, sie gleiten in Grundrichtung (Drehen sieht bei Turm und Co. seltsam aus)
@@ -191,6 +253,7 @@ export class ModelFigure {
       return;
     }
     this.walk = null;
+    this.events.push('end');
     if (this.model.rigid) this.rigidMotion(null);
     this.play('idle');
     w.done();

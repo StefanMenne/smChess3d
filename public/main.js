@@ -71,6 +71,9 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //              battles hat Vorrang
 //   offset:    je Modell (Datei ohne .glb) Versatz auf dem Feld als Anteil der Figurenhöhe: back = nach hinten (gegen
 //              die Blickrichtung), down = ins Brett (Sohlen auf das Brett, wenn eine Stange tiefer reicht)
+//   sounds:    Geräusche beim Laufen (Ordner dir): step je Art (oder default) eine Liste von Schrittgeräuschen, eines
+//              je Aufsetzen eines Fußes (models.js footfalls), zufällig gewählt; roll je Art eine Schleife, solange die
+//              Figur fährt (Turm auf Rädern); rate je Art Tonhöhe/Tempo (König tiefer); gain Lautstärke
 //   only:      Satz im Aufbau: nur diese Modelle (Datei ohne .glb -> Höhe in Feldbreiten), alle übrigen kommen als
 //              Platzhalter aus dem Satz fallback (mit dessen Einstellungen)
 // Ordner eines Kampfvideos im Ritter-Satz: kampf/<angriff|tod>/<art>_<weiss|schwarz>
@@ -97,6 +100,11 @@ const PIECE_SET_LOOK = {
     // schwarzer König: nur die Schwertspitze berührte das Brett, die Sohlen schwebten (gemessen mit pieceBounds)
     offset: { koenig_weiss: { back: 0.043, down: 0.003 }, koenig_schwarz: { down: 0.008 } },
     top: 2.12, fixedView: true,
+    // Geräusche beim Laufen (tools/ritter/ton_schritte.py aus generate_sound): Rüstungsschritte, König tiefer, Bauer
+    // und Dame heller; der Turm rollt
+    sounds: { dir: 'assets/sets/ritter/ton', gain: 0.35,
+      step: { default: Array.from({ length: 11 }, (_, i) => `schritt_${i + 1}.m4a`) },
+      roll: { r: 'rollen.m4a' }, rate: { p: 1.08, q: 1.05, k: 0.9 } },
     // Kampfszenen wie in Battle Chess: Angriffs- und Sterbevideos (Farbe+Art -> Ordner mit Einzelbildern)
     // Schlagen mit Kampfvideo nur, wenn es Angriff des Schlagenden und Tod des Geschlagenen gibt
     attacks: Object.fromEntries(['p', 'n', 'b', 'r', 'q', 'k'].flatMap((t) => ['w' + t, 'b' + t])
@@ -535,6 +543,7 @@ async function loadModels() {
         if (look.hop?.[name]) m.hop = look.hop[name];
         if (look.rigid) m.rigid = true;
         if (look.jump?.[name]) m.jump = look.jump[name];
+        m.sounds = walkSounds(look.sounds, type);
         m.pieceHeight = ownHeight ?? (look.height ? look.height[name] : m.height * look.scale);
         // Modell: vorn = +Z; der Fußpunkt wird vom Ursprung abgezogen, ein größerer Fußpunkt verschiebt die Figur zurück
         const off = look.offset?.[file];
@@ -565,6 +574,7 @@ function createPiece(color, type, square) {
 }
 
 function removePiece(piece) {
+  if (audio) stopRoll(piece);
   scene.remove(piece.group);
   livePieces.delete(piece);
   piece.fig.mixer.stopAllAction();
@@ -818,6 +828,72 @@ window.addEventListener('keydown', audioUnlock);
 let battleVoices = [];   // laufende Töne der Kampfszene (zum Abbrechen)
 
 // Töne zur Bildfolge starten: sounds = [{ buffer, at }] mit at = Bild, ab dem der Ton läuft
+// Geräusche beim Laufen: je Modell { step: [Puffer-Promises], roll, rate, gain } aus PIECE_SET_LOOK[satz].sounds
+const soundBuffers = new Map();   // URL -> Promise<AudioBuffer | null>
+function soundBuffer(url) {
+  if (!audio) return Promise.resolve(null);
+  if (!soundBuffers.has(url)) {
+    soundBuffers.set(url, fetch(url).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
+      .catch(() => null));
+  }
+  return soundBuffers.get(url);
+}
+function walkSounds(cfg, type) {
+  if (!cfg) return null;
+  const steps = cfg.step?.[type] ?? cfg.step?.default ?? [];
+  const roll = cfg.roll?.[type];
+  return { step: steps.map((f) => soundBuffer(`${cfg.dir}/${f}`)), roll: roll && soundBuffer(`${cfg.dir}/${roll}`),
+    rate: cfg.rate?.[type] ?? 1, gain: cfg.gain ?? 0.5 };
+}
+let lastStepSound = -1;   // zuletzt gespielte Variante (nicht zweimal dieselbe hintereinander)
+// Ereignisse einer Figur ('start', 'step', 'end') in Geräusche umsetzen
+const walkEvents = { start: 0, step: 0, end: 0 };   // Test: gezählte Ereignisse
+async function pieceSound(piece, event) {
+  walkEvents[event]++;
+  const snd = piece.fig.model.sounds;
+  if (!snd || !audio) return;
+  if (event === 'end') { stopRoll(piece); return; }
+  if (!settings.sound || audio.state !== 'running') return;
+  if (event === 'step' && snd.step.length) {
+    let i = Math.floor(Math.random() * snd.step.length);
+    if (i === lastStepSound && snd.step.length > 1) i = (i + 1) % snd.step.length;
+    lastStepSound = i;
+    const buffer = await snd.step[i];
+    if (!buffer) return;
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = snd.rate * (0.94 + Math.random() * 0.12);   // jeder Schritt etwas anders
+    const g = audio.createGain();
+    g.gain.value = snd.gain * (0.8 + Math.random() * 0.2);
+    src.connect(g).connect(audio.destination);
+    src.start();
+  }
+  if (event === 'start' && snd.roll) {
+    const buffer = await snd.roll;
+    if (!buffer || !piece.fig.walk || piece.roll) return;
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.playbackRate.value = snd.rate;
+    const g = audio.createGain();
+    g.gain.setValueAtTime(0, audio.currentTime);
+    g.gain.linearRampToValueAtTime(snd.gain, audio.currentTime + 0.15);
+    src.connect(g).connect(audio.destination);
+    src.start(0, Math.random() * buffer.duration);
+    piece.roll = { src, g };
+  }
+}
+function stopRoll(piece) {
+  const r = piece.roll;
+  if (!r) return;
+  piece.roll = null;
+  const t = audio.currentTime;
+  r.g.gain.cancelScheduledValues(t);
+  r.g.gain.setValueAtTime(r.g.gain.value, t);
+  r.g.gain.linearRampToValueAtTime(0, t + 0.2);
+  r.src.stop(t + 0.25);
+}
+
 function playSounds(sounds, fps) {
   stopSounds();
   if (!audio || !settings.sound) return;
@@ -1447,7 +1523,10 @@ soundBox.checked = settings.sound;
 soundBox.addEventListener('change', () => {
   settings.sound = soundBox.checked;
   saveSettings();
-  if (!settings.sound) stopSounds();
+  if (!settings.sound) {
+    stopSounds();
+    for (const p of livePieces) if (audio) stopRoll(p);
+  }
 });
 
 renderInfoBox.addEventListener('change', () => {
@@ -1531,7 +1610,10 @@ renderer.setAnimationLoop(() => {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   updateTweens(dt);
-  for (const p of livePieces) p.fig.update(dt);
+  for (const p of livePieces) {
+    p.fig.update(dt);
+    for (const e of p.fig.takeEvents()) pieceSound(p, e);
+  }
   controls.update();
   // Frontlicht wandert mit der Kamera
   front.position.copy(FRONT_OFFSET).applyQuaternion(camera.quaternion).add(camera.position);
@@ -1617,6 +1699,10 @@ window.chessApp = {
   battleStudio,
   battleStudioRig,
   battleStudioRigFrame,
+  // Schrittgeräusche: Aufsetzpunkte je Modell (s im Gangzyklus) und gezählte Ereignisse
+  walkSteps: () => Object.fromEntries(Object.entries(templates).map(([k, m]) => [k, m.steps])),
+  walkEvents: () => ({ ...walkEvents }),
+  walkRolling: () => [...livePieces].filter((p) => p.roll).length,
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size, canvas: battleCanvas.style.display === 'none' ? null
