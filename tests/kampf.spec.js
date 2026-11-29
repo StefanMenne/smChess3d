@@ -71,7 +71,7 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().phase === null, null, { timeout: 15_000 });
   await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length === 2, null,
-    { timeout: 60_000 });
+    { timeout: 90_000 });   // Antwort des Computers; als erster Test (kalter Start) teils über 60 s
   expect(await page.evaluate(() => window.chessApp.history()[0])).toBe('exd5');   // Historie ab der FEN
   expect(await page.evaluate(() => window.chessApp.pieceAt('d5'))).toMatch(/^(wp|b.)$/);   // Schwarz darf zurückschlagen
   const back = await page.evaluate(() => window.chessApp.squareToScreen('d5'));
@@ -81,29 +81,11 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   expect(errors).toEqual([]);
 });
 
-test('Ritter: Modus „Beide (ohne Computer)“ – Weiß und Schwarz zieht der Spieler', async ({ page }) => {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+test('Ritter: kein Modus „Beide“ mehr, nur Weiß und Schwarz', async ({ page }) => {
   await page.goto('/?figurensatz=ritter&brett=schnitz');
   await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
-  await page.getByTestId('color').selectOption('beide');
-  await page.waitForTimeout(800);
-  // langsame GPU: ein Zug kann bei wenigen Bildern/s deutlich länger dauern
-  const idle = (n) => page.waitForFunction((k) => window.chessApp.isIdle() && window.chessApp.history().length === k, n,
-    { timeout: 90_000 });
-  await clickSquare(page, 'e2');
-  await clickSquare(page, 'e4');
-  await idle(1);
-  await page.waitForTimeout(1500);   // der Computer darf nicht antworten
-  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['e4']);
-  await expect(page.getByTestId('status')).toHaveText('Schwarz ist am Zug.');
-  await clickSquare(page, 'd7');
-  await clickSquare(page, 'd5');
-  await idle(2);
-  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['e4', 'd5']);
-  await page.getByTestId('undo').click();
-  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['e4']);
-  expect(errors).toEqual([]);
+  const values = await page.getByTestId('color').locator('option').evaluateAll((os) => os.map((o) => o.value));
+  expect(values).toEqual(['w', 'b']);
 });
 
 test('Ritter: Kamera frei drehbar, beim Zug zurück in die Startansicht und gesperrt', async ({ page }) => {
@@ -149,13 +131,13 @@ test('Ritter: Kamera frei drehbar, beim Zug zurück in die Startansicht und gesp
   expect(errors).toEqual([]);
 });
 
-test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, Modus Beide)', async ({ page }) => {
+test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, beide Seiten)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto('/?figurensatz=ritter&brett=schnitz');
   await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
-  await page.getByTestId('color').selectOption('beide');
+  await page.evaluate(() => window.chessApp.bothSides(true));
   // 1. e4 d5 2. a3, Schwarz am Zug
   await page.evaluate(() => window.chessApp.newGame('rnbqkbnr/ppp1pppp/8/3p4/4P3/P7/1PPP1PPP/RNBQKBNR b KQkq - 0 2'));
   await page.evaluate(() => window.chessApp.battleStepping(true));
@@ -185,14 +167,14 @@ test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, Modu
   expect(errors).toEqual([]);
 });
 
-// Schlagfolge im Modus Beide: je Zug wird die Kampfszene bis ins Video abgewartet und mitten im Video fotografiert
+// Schlagfolge im beide Seiten: je Zug wird die Kampfszene bis ins Video abgewartet und mitten im Video fotografiert
 async function captures(page, fen, moves) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto('/?figurensatz=ritter&brett=schnitz');
   await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
-  await page.getByTestId('color').selectOption('beide');
+  await page.evaluate(() => window.chessApp.bothSides(true));
   await page.evaluate((f) => window.chessApp.newGame(f), fen);
   await page.waitForTimeout(1200);
   for (const [i, [from, to, shot]] of moves.entries()) {
@@ -209,7 +191,7 @@ async function captures(page, fen, moves) {
   return errors;
 }
 
-test('Ritter: Läufer schlagen Läufer, beide Farben (Lxe5 Lxe5, Modus Beide)', async ({ page }) => {
+test('Ritter: Läufer schlagen Läufer, beide Farben (Lxe5 Lxe5, beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '4k3/2b4p/8/4b3/8/2B5/P7/4K3 w - - 0 1',
     [['c3', 'e5', 'kampf_laeufer_blau'], ['c7', 'e5', 'kampf_laeufer_rot']]);
@@ -220,7 +202,7 @@ test('Ritter: Läufer schlagen Läufer, beide Farben (Lxe5 Lxe5, Modus Beide)', 
   expect(errors).toEqual([]);
 });
 
-test('Ritter: Türme schlagen Türme, beide Farben (Txe5 Txe5, Modus Beide)', async ({ page }) => {
+test('Ritter: Türme schlagen Türme, beide Farben (Txe5 Txe5, beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '4k3/8/8/r3r3/8/8/8/4RK2 w - - 0 1',
     [['e1', 'e5', 'kampf_turm_blau'], ['a5', 'e5', 'kampf_turm_rot']]);
@@ -229,7 +211,7 @@ test('Ritter: Türme schlagen Türme, beide Farben (Txe5 Txe5, Modus Beide)', as
   expect(errors).toEqual([]);
 });
 
-test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (Modus Beide)', async ({ page }) => {
+test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '6k1/7q/8/4p3/8/8/7P/Q3K3 w - - 0 1',
     [['a1', 'e5', 'kampf_dame_blau'], ['h7', 'h2', 'kampf_dame_rot']]);
@@ -238,7 +220,7 @@ test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (Modus Beide)'
   expect(errors).toEqual([]);
 });
 
-test('Ritter: Damen schlagen Damen, beide Farben (Dxe5 Dxe5, Modus Beide)', async ({ page }) => {
+test('Ritter: Damen schlagen Damen, beide Farben (Dxe5 Dxe5, beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '6k1/8/8/q3q3/8/8/8/4QK2 w - - 0 1',
     [['e1', 'e5', 'kampf_damen_blau'], ['a5', 'e5', 'kampf_damen_rot']]);
@@ -247,7 +229,7 @@ test('Ritter: Damen schlagen Damen, beide Farben (Dxe5 Dxe5, Modus Beide)', asyn
   expect(errors).toEqual([]);
 });
 
-test('Ritter: Könige schlagen Bauern mit Druckwelle, beide Farben (Kxd2 Kxf7, Modus Beide)', async ({ page }) => {
+test('Ritter: Könige schlagen Bauern mit Druckwelle, beide Farben (Kxd2 Kxf7, beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '8/5P2/4k3/8/8/8/3p4/4K3 w - - 0 1',
     [['e1', 'd2', 'kampf_koenig_blau'], ['e6', 'f7', 'kampf_koenig_rot']]);
@@ -256,7 +238,7 @@ test('Ritter: Könige schlagen Bauern mit Druckwelle, beide Farben (Kxd2 Kxf7, M
   expect(errors).toEqual([]);
 });
 
-test('Ritter: Springer schlagen Springer, beide Farben (Sxe5 Sxe5, Modus Beide)', async ({ page }) => {
+test('Ritter: Springer schlagen Springer, beide Farben (Sxe5 Sxe5, beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '4k3/8/2n5/4n3/8/5N2/8/4K3 w - - 0 1',
     [['f3', 'e5', 'kampf_springer_blau'], ['c6', 'e5', 'kampf_springer_rot']]);

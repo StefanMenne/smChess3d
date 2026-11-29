@@ -74,7 +74,7 @@ test('Ritter im Spiel', async ({ page }) => {
 test('Ritter Kampfszene', async ({ page }) => {
   test.setTimeout(1_200_000);   // doppelte Auflösung ohne GPU: wenige Bilder/s, der Anlauf dauert Minuten
   await open(page, '?figurensatz=ritter&brett=schnitz');
-  await page.getByTestId('color').selectOption('beide');   // vor hidePanel: ausgeblendet lässt es sich nicht wählen
+  await page.evaluate(() => window.chessApp.bothSides(true));
   await page.evaluate(() => window.chessApp.newGame('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'));
   await hidePanel(page);
   await page.waitForTimeout(1500);

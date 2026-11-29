@@ -83,6 +83,7 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 // Ordner eines Kampfvideos im Ritter-Satz: kampf/<angriff|tod>/<art>_<weiss|schwarz>
 const battleDir = (kind, code) => `assets/sets/ritter/kampf/${kind}/${
   { p: 'bauer', n: 'springer', b: 'laeufer', r: 'turm', q: 'dame', k: 'koenig' }[code[1]]}_${code[0] === 'w' ? 'weiss' : 'schwarz'}`;
+const soundList = (name, n) => Array.from({ length: n }, (_, i) => `${name}_${i + 1}.mp3`);   // Varianten eines Geräuschs
 const PIECE_SET_LOOK = {
   // Schnitzfiguren: Weiß Esche, Schwarz Nussbaum; Bewegungen aus tools/anim_figur.py, Turm aus tools/rig_turm.py
   // Geräusche: ein Holzklacken je Schritt für alle gehenden Figuren (König tiefer, Bauer heller), der Turm rollt auf
@@ -94,7 +95,12 @@ const PIECE_SET_LOOK = {
   // Tierfiguren: Originalgröße × 1,05, Materialien unverändert, der Hasen-Bauer hüpft
   // Gedrechselte Staunton-Figuren (tools/staunton): Weiß Buchsbaum, Schwarz Ebenholz; Höhen aus den Modellen
   staunton: { scale: 1, top: 1.85, walkSpeed: 1.6, rigid: true, jump: { springer: 0.9 }, materials: true },
-  tiere: { scale: 1.05, walkSpeed: 2.2, hop: { bauer: { perSquare: 2, time: 0.42, air: [0.3, 0.82] } } },
+  // Geräusche: Hase (Bauer) bei jeder Landung, Hufe für Pony (Springer), Schaf (Läufer, heller) und Giraffe (Dame,
+  // tiefer), dumpfe Tritte für den Elefanten (König), die Schnecke (Turm) gleitet (Schleife)
+  tiere: { scale: 1.05, walkSpeed: 2.2, hop: { bauer: { perSquare: 2, time: 0.42, air: [0.3, 0.82] } },
+    sounds: { dir: 'assets/sets/tiere/ton', gain: 0.4,
+      step: { p: soundList('hase', 12), k: soundList('elefant', 16), default: soundList('huf', 14) },
+      roll: { r: 'schnecke.mp3' }, rate: { b: 1.15, q: 0.85 } } },
   // Ritter (tools/ritter): bisher Bauern (Speer und Schild; Höhe bis zur Speerspitze), Läufer (Kampfbischöfe mit
   // Hammer und Buch), Damen (Zepter, Reichsapfel) und Könige (Fahne, Schwert; Höhe bis zur Fahnenspitze, beim
   // schwarzen König weht die Fahne hoch über der Krone, die Krone sitzt bei beiden auf gleicher Höhe) und Türme
@@ -1242,8 +1248,10 @@ function battleStudioRigFrame(i) {
 
 const game = new Chess();
 let playerColor = 'w';
-// Ritter: beide Seiten selbst ziehen, ohne Computer (zum Ansehen der Animationen; playerColor bleibt 'w' für die Kamera)
+// Nur für Tests (chessApp.bothSides): beide Seiten selbst ziehen, ohne Computer, damit Kampfszenen beider Farben
+// auslösbar sind; playerColor bleibt 'w' für die Kamera. Im Spiel nicht wählbar (Modus „Beide“ am 29.11. entfernt)
 let hotseat = false;
+let bothSidesTest = false;
 const toMove = () => (hotseat ? game.turn() : playerColor);
 let selected = null;
 let busy = false;
@@ -1486,7 +1494,7 @@ function newGame(fen, restore) {
   selected = null;
   lastMove = null;
   flipped = restore?.flipped ?? false;
-  hotseat = colorSel.value === 'beide';
+  hotseat = bothSidesTest;
   playerColor = hotseat ? 'w' : colorSel.value || 'w';
   game.reset();
   if (restore?.pgn) {
@@ -1562,7 +1570,6 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 $('newGame').addEventListener('click', () => newGame());
 undoBtn.addEventListener('click', undo);
 $('flip').addEventListener('click', () => { flipped = !flipped; cameraHome(); });
-if (PIECE_SET_LOOK[choice.figuren].battles || PIECE_SET_LOOK[choice.figuren].attacks) colorSel.add(new Option('Beide (ohne Computer)', 'beide'));
 colorSel.addEventListener('change', () => newGame());
 
 const infoDlg = $('info');
@@ -1798,6 +1805,8 @@ window.chessApp = {
   walkRolling: () => [...livePieces].filter((p) => p.roll).length,
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
+  // Test: beide Seiten selbst ziehen (kein Computer), startet ein neues Spiel
+  bothSides: (on) => { bothSidesTest = on; newGame(); },
   // Test/Doku: bestimmtes Bild der laufenden Kampfszene zeigen (während sie am Haltepunkt 'video' wartet)
   battleDrawFrame: (i) => currentBattle && drawFrame(currentBattle, Math.min(i, currentBattle.count - 1)),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,

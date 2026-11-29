@@ -44,15 +44,18 @@ export async function loadModel(url) {
 
 /**
  * Zeitpunkte im Gangzyklus, an denen ein Fuß aufsetzt (für Schrittgeräusche): der Clip wird einmal abgetastet, ein
- * Schritt ist der Moment, in dem ein Fußknochen (Foot.L/Foot.R wie in tools/rig_figur.py) von oben unter 20 % seines
- * Hubs sinkt. Ohne Füße (Turm auf Rädern, Pferd, starre Figuren) null.
+ * Schritt ist der Moment, in dem ein Fußknochen von oben unter 20 % seines Hubs sinkt. Füße: Foot.L/R
+ * (tools/rig_figur.py), foot.L/R (Zweibeiner der Tierfiguren) oder die Unterschenkel leg_lo.FL/FR/BL/BR der Vierbeiner.
+ * Fast gleichzeitige Tritte (Trab: diagonale Beine) zählen als einer. Ohne Füße (Räder, Schnecke, starr) null.
  */
+const FEET = [['Foot.L', 'Foot.R'], ['foot.L', 'foot.R'], ['leg_lo.FL', 'leg_lo.FR', 'leg_lo.BL', 'leg_lo.BR']];
 function footfalls(scene, clip) {
   if (!clip) return null;
   const obj = SkeletonUtils.clone(scene);
   // GLTFLoader entfernt Punkte aus Knotennamen (Foot.L -> FootL)
-  const feet = ['L', 'R'].map((side) => obj.getObjectByName(`Foot.${side}`) || obj.getObjectByName(`Foot${side}`));
-  if (!feet[0] || !feet[1]) return null;
+  const find = (n) => obj.getObjectByName(n) || obj.getObjectByName(n.replace('.', ''));
+  const feet = FEET.map((names) => names.map(find)).find((f) => f.every(Boolean));
+  if (!feet) return null;
   const mixer = new THREE.AnimationMixer(obj);
   const action = mixer.clipAction(clip);
   action.play();
@@ -75,7 +78,9 @@ function footfalls(scene, clip) {
       if (y[(i + N - 1) % N] >= thr && y[i] < thr) times.push(clip.duration * i / N);
     }
   }
-  return times.length ? times.sort((a, b) => a - b) : null;
+  times.sort((a, b) => a - b);
+  const merged = times.filter((t, i) => i === 0 || t - times[i - 1] > clip.duration * 0.06);
+  return merged.length ? merged : null;
 }
 
 export class ModelFigure {
@@ -188,6 +193,7 @@ export class ModelFigure {
       this.walk = { segs, i: 0, t: 0, hops, done };
       this.events.push('start');
       this.gaitTime = null;
+      this.hopPhase = null;
       if (hops) {
         // Hüpfen: ganze Sprünge, der Clip wird auf die Sprungdauer gestreckt und beginnt mit dem ersten Absprung
         this.play('walk', { speed: this.model.cycle / this.model.hop.time, fade: 0.05 });   // kurz überblenden, sonst fehlt der erste Sprung
@@ -205,8 +211,20 @@ export class ModelFigure {
     return e;
   }
 
-  // Schritt melden, wenn die Zeit des Gangclips seit dem letzten Bild über einen Aufsetzpunkt gelaufen ist
+  // Schritt melden, wenn die Zeit des Gangclips seit dem letzten Bild über einen Aufsetzpunkt gelaufen ist; beim Hüpfen
+  // bei jeder Landung (Ende der Flugphase hop.air)
   detectSteps() {
+    const w = this.walk;
+    if (w?.hops) {
+      const seg = w.segs[w.i];
+      const land = this.model.hop.air[1];
+      const h = Math.min(w.t / seg.duration, 1) * w.hops;
+      const p = this.hopPhase ?? 0;
+      this.hopPhase = h;
+      if (Math.floor(p - land) < Math.floor(h - land)) this.events.push('step');
+      return;
+    }
+    this.hopPhase = null;
     const steps = this.model.steps;
     const a = this.walk && !this.walk.hops && steps && this.actions[this.anim];
     if (!a || !/^Walk/.test(this.anim)) { this.gaitTime = null; return; }
@@ -253,6 +271,10 @@ export class ModelFigure {
       return;
     }
     this.walk = null;
+    if (w.hops) {   // letzte Landung, falls sie ins selbe Bild wie das Wegende fiel
+      const land = this.model.hop.air[1];
+      if (Math.floor((this.hopPhase ?? 0) - land) < Math.floor(w.hops - land)) this.events.push('step');
+    }
     this.events.push('end');
     if (this.model.rigid) this.rigidMotion(null);
     this.play('idle');

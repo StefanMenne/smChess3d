@@ -14,8 +14,8 @@ async function clickSquare(page, sq) {
 }
 
 // Schrittgeräusche: Aufsetzpunkte der Füße aus dem Gangclip, je Schritt ein Ereignis, Turm rollt (start/end)
-// Modus „Beide (ohne Computer)“ gibt es nur in Sätzen mit Kampfszenen; sonst antwortet der Computer mit Schwarz
-for (const [satz, name, beide] of [['ritter', 'Ritter', true], ['schnitz', 'Schnitzfiguren', false]]) {
+// beide Seiten zieht der Test selbst (Test-Schalter bothSides), der Computer zieht nicht dazwischen
+for (const [satz, name] of [['ritter', 'Ritter'], ['schnitz', 'Schnitzfiguren'], ['tiere', 'Tierfiguren']]) {
 test(`${name}: Schritte werden erkannt (zwei je Gangzyklus), Turm ohne Füße`, async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -23,9 +23,13 @@ test(`${name}: Schritte werden erkannt (zwei je Gangzyklus), Turm ohne Füße`, 
   await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
   const steps = await page.evaluate(() => window.chessApp.walkSteps());
   console.log(JSON.stringify(steps));
-  for (const code of ['wp', 'bp', 'wn', 'bn', 'wb', 'bb', 'wq', 'bq', 'wk', 'bk']) expect(steps[code]?.length, code).toBe(2);
+  // Zweibeiner zwei Tritte je Gangzyklus; Vierbeiner der Tierfiguren (Trab: diagonale Beine zugleich) mindestens einen
+  for (const code of ['wp', 'bp', 'wn', 'bn', 'wb', 'bb', 'wq', 'bq', 'wk', 'bk']) {
+    if (satz === 'tiere') expect(steps[code]?.length, code).toBeGreaterThanOrEqual(1);
+    else expect(steps[code]?.length, code).toBe(2);
+  }
   expect(steps.wr).toBeNull();
-  if (beide) await page.getByTestId('color').selectOption('beide');
+  await page.evaluate(() => window.chessApp.bothSides(true));
   await page.waitForTimeout(800);
   const before = await page.evaluate(() => window.chessApp.walkEvents());
   await clickSquare(page, 'e2');
@@ -37,6 +41,7 @@ test(`${name}: Schritte werden erkannt (zwei je Gangzyklus), Turm ohne Füße`, 
   expect(after.start - before.start).toBeGreaterThanOrEqual(1);   // ohne „Beide“ zieht danach evtl. schon der Computer
   expect(after.end - before.end).toBeGreaterThanOrEqual(1);
   expect(after.step - before.step).toBeGreaterThanOrEqual(2);
+  if (satz === 'tiere') expect(after.step - before.step).toBe(4);   // Hase: zwei Sprünge je Feld, jede Landung ein Geräusch
   expect(errors).toEqual([]);
 });
 
@@ -48,16 +53,11 @@ test(`${name}: Turm rollt mit Geräuschschleife, Schritte und Rollen laden ohne 
   page.on('response', (r) => { if (r.status() >= 400) failed.push(r.url()); });
   await page.goto(`/?figurensatz=${satz}&brett=schnitz`);
   await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
-  if (beide) await page.getByTestId('color').selectOption('beide');
+  await page.evaluate(() => window.chessApp.bothSides(true));
   await page.mouse.click(5, 5);   // Nutzeraktion: Ton darf starten
   await page.waitForTimeout(800);
   // Turm a1 frei machen: a2-a4, dann Ta1-a3
   for (const [from, to, n] of [['a2', 'a4', 1], ['h7', 'h6', 2], ['a1', 'a3', 3]]) {
-    if (n === 2 && !beide) {   // Schwarz zieht der Computer
-      await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length >= 2, null,
-        { timeout: 90_000 });
-      continue;
-    }
     await clickSquare(page, from);
     await clickSquare(page, to);
     if (n === 3) {

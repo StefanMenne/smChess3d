@@ -25,7 +25,7 @@ Abhängigkeiten und Chromium automatisch installiert (Node.js muss vorhanden sei
 - Frei drehbare Kamera; Figuren gehen über das Brett, der Springer um die Ecke, geschlagene Figuren fallen um
 - Ritter-Satz mit Kampfszenen: beim Schlagen fährt die Kamera an das Feld, beide Figuren kämpfen in einem
   vorgerenderten Video mit Ton; der Spieler hat immer die blauen Ritter vor sich, auch mit Schwarz
-- Laufgeräusche: Schritte im Takt der Füße, rollende Türme (Ritter und Schnitzfiguren)
+- Laufgeräusche im Takt der Füße: Rüstungsschritte, Holzklacken, Hufe, Hasenhüpfer, Elefantentritte; rollende Türme, gleitende Schnecke (alle Sätze außer Staunton)
 - Figurensatz und Brett getrennt wählbar, Licht und Helligkeit einstellbar (im Browser gespeichert)
 
 ## Erstellung
