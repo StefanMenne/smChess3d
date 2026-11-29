@@ -31,7 +31,7 @@ const GAME_KEY = 'schach3d.partie';
 // Brett und Figurensatz sind getrennt wählbar (beide nutzen 1 Feldbreite = 1 Einheit, Weiß vorn bei +Z).
 // Auswahl im Panel, im Browser gespeichert; ?brett=… / ?figurensatz=… überschreiben sie (für Tests)
 const BOARD_SETS = { schnitz: 'Schnitzbrett', tiere: 'Spielzeugbrett' };
-const PIECE_SETS = { schnitz: 'Schnitzfiguren', staunton: 'Staunton', tiere: 'Tierfiguren', ritter: 'Ritter (im Aufbau)' };
+const PIECE_SETS = { schnitz: 'Schnitzfiguren', staunton: 'Staunton', tiere: 'Tierfiguren', ritter: 'Ritter' };
 const choice = { brett: 'schnitz', figuren: 'schnitz' };   // Standard beim ersten Start: Schnitzbrett und -figuren
 try { Object.assign(choice, JSON.parse(localStorage.getItem(SET_KEY))); } catch { /* egal */ }
 {
@@ -77,8 +77,9 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //   playerBlue: der Spieler hat immer die Modelle der weißen Seite (Ritter: Blau) vor sich; spielt er Schwarz, bekommen
 //              die schwarzen Figuren die blauen Modelle und Weiß die roten (Brett um 180° gedreht, regelkonform: die
 //              blaue Dame steht dann auf einem dunklen Feld). Kampfkamera und Videos sind so für beide Farben gleich
-//   only:      Satz im Aufbau: nur diese Modelle (Datei ohne .glb -> Höhe in Feldbreiten), alle übrigen kommen als
-//              Platzhalter aus dem Satz fallback (mit dessen Einstellungen)
+//   heights:   Höhe je Modell (Datei ohne .glb -> Feldbreiten), wenn sich die Farben unterscheiden (Ritter-König)
+//   fallback:  Satz im Aufbau: Modelle, die in heights fehlen, kommen als Platzhalter aus diesem Satz (mit dessen
+//              Einstellungen)
 // Ordner eines Kampfvideos im Ritter-Satz: kampf/<angriff|tod>/<art>_<weiss|schwarz>
 const battleDir = (kind, code) => `assets/sets/ritter/kampf/${kind}/${
   { p: 'bauer', n: 'springer', b: 'laeufer', r: 'turm', q: 'dame', k: 'koenig' }[code[1]]}_${code[0] === 'w' ? 'weiss' : 'schwarz'}`;
@@ -101,9 +102,9 @@ const PIECE_SET_LOOK = {
   // (Ritter mit Pferdekopf-Helmzier, Lanze, Schild; gehen wie die anderen um die Ecke);
   // Weiß blau, Schwarz geschwärzter Stahl und Rot
   // Höhen am 27.11. zweimal auf 90 % verkleinert (Platz auf dem Feld für die Kampfszenen)
-  ritter: { only: { bauer_weiss: 1.175, bauer_schwarz: 1.175, laeufer_weiss: 1.377, laeufer_schwarz: 1.377,
+  ritter: { heights: { bauer_weiss: 1.175, bauer_schwarz: 1.175, laeufer_weiss: 1.377, laeufer_schwarz: 1.377,
     dame_weiss: 1.458, dame_schwarz: 1.458, koenig_weiss: 1.66, koenig_schwarz: 2.025, turm_weiss: 1.134,
-    turm_schwarz: 1.134, springer_weiss: 1.296, springer_schwarz: 1.296 }, fallback: 'schnitz',
+    turm_schwarz: 1.134, springer_weiss: 1.296, springer_schwarz: 1.296 },
     // Weißer König: Umhang und Fahne verschieben die Umrissmitte, die Füße stünden 0,08 Feldbreiten vor der Feldmitte;
     // schwarzer König: nur die Schwertspitze berührte das Brett, die Sohlen schwebten (gemessen mit pieceBounds)
     offset: { koenig_weiss: { back: 0.043, down: 0.003 }, koenig_schwarz: { down: 0.008 } },
@@ -537,8 +538,8 @@ async function loadModels() {
       const file = `${name}_${COLOR_FILE[color]}`;
       let set = choice.figuren;
       let look = PIECE_SET_LOOK[set];
-      const ownHeight = look.only?.[file];
-      if (look.only && ownHeight === undefined) look = PIECE_SET_LOOK[set = look.fallback];
+      const ownHeight = look.heights?.[file];
+      if (look.fallback && ownHeight === undefined) look = PIECE_SET_LOOK[set = look.fallback];
       jobs.push(loadModel(`assets/sets/${set}/${file}.glb`).then((m) => {
         if (look.matt) {
           m.scene.traverse((o) => {
