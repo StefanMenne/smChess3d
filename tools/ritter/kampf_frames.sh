@@ -7,12 +7,19 @@
 # ab:      Sterbevideo: Bild, in dem das Opfer zu reagieren beginnt (meta.react). Die Bilder davor bleiben drin: das
 #          erste Bild ist genau die Figur aus dem Studio, das Spiel startet das Video so früh, dass react auf den
 #          Treffer fällt (Abschneiden ergäbe einen Sprung, weil LTX die Figur schon in den ersten Bildern verändert)
+# Bricht ab, wenn meta.json im Zielordner einen Eintrag "retusche" hat (FORCE=1 erzwingt es)
 # KEY=0x00ff00 für Bilder aus dem Studio (kampf_rig.mjs), sonst das LTX-Grün
 # Danach tools/ritter/kampf_ton.sh für den Ton (schreibt meta.json neu, das hier überschreibt den Eintrag sound)
 # Chromakey auf das Grün, das LTX aus dem Reingrün der Vorlagen macht (gemessen um 07EB03), Grünstich an den Rändern entfernen (despill), dann meta.json.
 set -e
 ZIP=$1; OUT=$2; SIZE=${3:-1024}; HIT=${4:-}; [ "$HIT" = - ] && HIT=; COUNT=${5:-}; [ "$COUNT" = - ] && COUNT=; FROM=${6:-0}
 [ -f "$ZIP" ] && [ -n "$OUT" ] || { echo "Aufruf: $0 frames.zip zielordner [groesse]"; exit 1; }
+# Von Hand nachbearbeitete Bildfolgen (meta.json "retusche") nicht aus Versehen überschreiben
+if [ -f "$OUT/meta.json" ] && grep -q '"retusche"' "$OUT/meta.json" && [ "${FORCE:-}" != 1 ]; then
+  echo "$OUT ist retuschiert und würde überschrieben:"
+  python3 -c "import json,sys; print(' ', json.load(open(sys.argv[1]))['retusche'])" "$OUT/meta.json"
+  echo "Mit FORCE=1 trotzdem neu erzeugen und die Retusche danach wiederholen."; exit 1
+fi
 TMP=$(mktemp -d)
 unzip -q "$ZIP" -d "$TMP"
 mapfile -t PNGS < <(find "$TMP" -name '*.png' | sort | head -n "$(( ${COUNT:-100000} + FROM ))")
