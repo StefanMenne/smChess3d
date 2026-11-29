@@ -92,6 +92,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 #moreSettings .options label { display: flex; justify-content: flex-start; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; color: var(--text); }
 #moreSettings .options input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 #moreSettings .sliders { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+#resetSettings { width: 100%; margin-top: 12px; }
 #moreSettings .sliders label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
 #moreSettings .sliders span { color: var(--text); font-variant-numeric: tabular-nums; }
 #moreSettings .sliders input { grid-column: span 2; width: 100%; margin: 0; accent-color: var(--accent); }

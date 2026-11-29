@@ -127,6 +127,22 @@ test('Einstellungen: Toon-Rendering lässt sich einschalten und bleibt gespeiche
   await expect(page.getByTestId('toon')).toBeChecked();
 });
 
+test('Einstellungen: „Auf Standard zurücksetzen“ stellt Schalter und Licht zurück, die Partie bleibt', async ({ page }) => {
+  await page.locator('#moreSettings summary').click();
+  const white0 = await page.locator('#lightWhite').inputValue();
+  await page.getByTestId('toon').check();
+  await page.locator('#lightWhite').fill('1.7');
+  await page.locator('#lightWhite').dispatchEvent('input');
+  await page.evaluate(() => window.chessApp.newGame(undefined, '1. e4 e5'));
+  await page.getByTestId('reset-settings').click();
+  await page.waitForSelector('body[data-ready="1"]', { timeout: 30_000 });
+  expect(await page.evaluate(() => window.chessApp.toon())).toBe(false);
+  await page.locator('#moreSettings summary').click();
+  await expect(page.getByTestId('toon')).not.toBeChecked();
+  expect(await page.locator('#lightWhite').inputValue()).toBe(white0);
+  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['e4', 'e5']);
+});
+
 test('Einstellungen: Rendering-Infos zeigen die FPS an', async ({ page }) => {
   await expect(page.getByTestId('stats')).toBeHidden();
   await page.locator('#moreSettings summary').click();

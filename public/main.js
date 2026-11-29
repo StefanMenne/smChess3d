@@ -1646,6 +1646,17 @@ for (const [id, prop] of SLIDERS) {
   el.addEventListener('input', () => { light[prop] = Number(el.value); applyLight(); });
 }
 
+// Einstellungen auf Standard: gespeicherte Schalter, Materialien und Licht löschen und neu laden (wie beim Wechsel
+// des Satzes bleibt die laufende Partie erhalten); Figurensatz und Brett bleiben
+$('resetSettings').addEventListener('click', () => {
+  try {
+    localStorage.removeItem(SETTINGS_KEY);
+    localStorage.removeItem(LIGHT_KEY);
+    sessionStorage.setItem(GAME_KEY, JSON.stringify({ pgn: game.pgn(), color: colorSel.value, level: levelSel.value, flipped }));
+  } catch { /* egal */ }
+  location.reload();
+});
+
 // Brett und Figurensatz: Wechsel lädt die Seite neu (nur die gewählten Modelle werden geladen); die laufende
 // Partie wird vorher gespeichert und danach wiederhergestellt
 for (const [id, sets, prop] of [['boardSet', BOARD_SETS, 'brett'], ['pieceSet', PIECE_SETS, 'figuren']]) {
