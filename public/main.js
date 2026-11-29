@@ -652,7 +652,11 @@ async function animateMove(move) {
 
   const battle = victim && !move.flags.includes('e') && battleFor(mover, victim);
   if (battle) {
-    await playBattle(battle, mover, victim, move, stale);
+    try {
+      await playBattle(battle, mover, victim, move, stale);
+    } finally {
+      releaseBattles(battleDirs(mover, victim));
+    }
     if (stale()) return;
     mover.square = move.to;
     pieces.set(move.to, mover);
@@ -731,6 +735,15 @@ container.appendChild(battleCanvas);
 // Reaktionsbild (meta.react) auf das Trefferbild des Angriffs (meta.hit) fällt; davor steht das Opfer als erstes
 // Bild da (genau die Figur aus dem Studio). Zum Schluss wird es ausgeblendet (BATTLE.fade Bilder). Weiß steht vorn
 // links und wird immer über Schwarz gezeichnet.
+// Ordner der Bildfolgen eines Kampfs (ein Kombi-Video oder Angriff + Tod)
+function battleDirs(mover, victim) {
+  const look = PIECE_SET_LOOK[choice.figuren];
+  const a = `${mover.color}${mover.type}`;
+  const v = `${victim.color}${victim.type}`;
+  const pair = look.battles?.[`${a}-${v}`];
+  return (pair ? [pair] : [look.attacks?.[a], look.deaths?.[v]]).filter(Boolean);
+}
+
 function battleFor(mover, victim) {
   const look = PIECE_SET_LOOK[choice.figuren];
   const a = `${mover.color}${mover.type}`;
@@ -783,6 +796,17 @@ function loadBattle(dir) {
     })());
   }
   return battleFrames.get(dir);
+}
+
+// Dekodierte Bilder nach dem Kampf freigeben (je Kampf rund 0,8 GB; sonst sammeln sie sich über die Partie an).
+// Ein späterer Kampf lädt neu (die Dateien kommen dann aus dem HTTP-Cache).
+function releaseBattles(dirs) {
+  for (const dir of dirs) {
+    const load = battleFrames.get(dir);
+    if (!load) continue;
+    battleFrames.delete(dir);
+    load.then(({ frames }) => { for (const img of frames) img.src = ''; }, () => {});
+  }
 }
 
 // Ton der Kampfszenen (Web Audio). Der Browser erlaubt Ton erst nach einer Nutzeraktion: beim ersten Klick bzw.
@@ -1595,7 +1619,7 @@ window.chessApp = {
   battleStudioRigFrame,
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
-  battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, canvas: battleCanvas.style.display === 'none' ? null
+  battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size, canvas: battleCanvas.style.display === 'none' ? null
     : battleCanvas.getBoundingClientRect().toJSON(), scene: renderer.domElement.getBoundingClientRect().toJSON() }),
   // Bildschirmkoordinaten (CSS-Pixel) eines Feldmittelpunkts, optional in einer Höhe darüber
   squareToScreen: (sq, height = 0) => {

@@ -214,6 +214,8 @@ test('Ritter: Läufer schlagen Läufer, beide Farben (Lxe5 Lxe5, Modus Beide)', 
     [['c3', 'e5', 'kampf_laeufer_blau'], ['c7', 'e5', 'kampf_laeufer_rot']]);
   expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Bxe5', 'Bxe5']);
   expect(await page.evaluate(() => window.chessApp.pieceAt('e5'))).toBe('bb');
+  // Bilder nach jedem Kampf freigegeben (sonst ~0,8 GB je Kampf im Speicher)
+  expect((await state(page)).cached).toBe(0);
   expect(errors).toEqual([]);
 });
 
