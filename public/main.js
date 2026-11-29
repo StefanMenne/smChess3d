@@ -149,7 +149,7 @@ function saveSettings() {
 // Szene und Licht
 // ---------------------------------------------------------------------------
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, stencil: true });   // Stencil: Kampfvideo hinter den vorderen Reihen
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
@@ -740,10 +740,23 @@ const BATTLE = {
 const battleFrames = new Map();   // Ordner -> Promise<{ frames: Image[], meta }>
 let battleShift = null;           // Bildverschiebung während der Kampfkamera (statt homeFit.shift)
 let battleScale = 1;              // Größe aller Figuren (BATTLE.shrink in der Kampfkamera)
+// Das Video wird in eine (nicht angezeigte) 2D-Leinwand zusammengesetzt und als Fläche ins WebGL-Bild gezeichnet:
+// erst das ganze Bild wie sonst (Schatten, AO, Toon unverändert), dann die Umrisse der Figuren VOR der Kampfreihe in
+// die Stencil-Maske, dann das Video nur außerhalb davon. So stehen die vorderen Reihen vor den Kämpfern, alles andere
+// dahinter (Figuren derselben Reihe: Überschneidung akzeptiert)
 const battleCanvas = document.createElement('canvas');
-battleCanvas.id = 'battle';
-Object.assign(battleCanvas.style, { position: 'absolute', pointerEvents: 'none', display: 'none' });   // nicht hidden: #scene canvas setzt display
-container.appendChild(battleCanvas);
+const battleTexture = new THREE.CanvasTexture(battleCanvas);
+battleTexture.colorSpace = THREE.SRGBColorSpace;
+const battleQuad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+  map: battleTexture, transparent: true, toneMapped: false, depthTest: false, depthWrite: false,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc }));
+const battleScene = new THREE.Scene();
+battleScene.add(battleQuad);
+const battleCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);   // Bildschirmpixel (CSS), y nach oben
+const FRONT_LAYER = 1;   // Figuren vor der Kampfreihe
+const frontMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+let battleShown = null;   // { meta, rect } während das Video läuft
 
 // Kampfszene als Bildfolge: { meta: { size, fps }, count, draw(g, i) }. Entweder ein Video je Paar (battles) oder ein
 // Angriffsvideo und ein Sterbevideo (attacks, deaths), zusammengesetzt: das Sterbevideo startet so, dass sein
@@ -963,20 +976,61 @@ const battleCorners = (centre) => ({
   b: centre.clone().add(new THREE.Vector3(BATTLE.corner, 0, -BATTLE.corner)),
 });
 
-function showBattleCanvas(meta) {
-  const w = renderer.domElement.clientWidth;
-  const h = renderer.domElement.clientHeight;
-  const size = h * BATTLE.frac;   // quadratisch, Anteil der Bildhöhe
+// Video zeigen: Leinwand in Videogröße, vordere Reihen (näher an der Kampfkamera, die von Weiß her schaut) markieren
+function showBattle(meta, sq) {
   battleCanvas.width = meta.size;
   battleCanvas.height = meta.size;
-  Object.assign(battleCanvas.style, { width: `${size}px`, height: `${size}px`, left: `${(w - size) / 2}px`,
-    top: `${(h - size) / 2 - BATTLE.up * h}px`, display: 'block' });
+  const z = squareToPos(sq).z;
+  for (const p of livePieces) {
+    if (p.group.position.z > z + 0.5) p.group.traverse((o) => o.layers.enable(FRONT_LAYER));
+  }
+  battleShown = { meta };
+  layoutBattle();
+}
+function hideBattle() {
+  battleShown = null;
+  for (const p of livePieces) p.group.traverse((o) => o.layers.disable(FRONT_LAYER));
+}
+// Lage des Videos: Quadrat mit Kantenlänge frac der Bildhöhe, um up über der Bildmitte (auch nach Größenänderung)
+function layoutBattle() {
+  const w = renderer.domElement.clientWidth;
+  const h = renderer.domElement.clientHeight;
+  const size = h * BATTLE.frac;
+  const left = (w - size) / 2;
+  const top = (h - size) / 2 - BATTLE.up * h;
+  Object.assign(battleCam, { left: 0, right: w, top: h, bottom: 0 });
+  battleCam.updateProjectionMatrix();
+  battleQuad.scale.set(size, size, 1);
+  battleQuad.position.set(left + size / 2, h - top - size / 2, 0);
+  battleShown.rect = { left, top, width: size, height: size };
+}
+// nach dem normalen Bild: Stencil der vorderen Reihen, dann das Video außerhalb davon
+function renderBattleVideo() {
+  const autoClear = renderer.autoClear;
+  const shadows = renderer.shadowMap.autoUpdate;
+  const background = scene.background;
+  const layers = camera.layers.mask;
+  renderer.autoClear = false;
+  renderer.shadowMap.autoUpdate = false;   // Schatten stehen schon (ganzes Bild)
+  renderer.setRenderTarget(null);
+  renderer.clearStencil();
+  camera.layers.set(FRONT_LAYER);
+  scene.overrideMaterial = frontMask;
+  scene.background = null;
+  renderer.render(scene, camera);
+  scene.overrideMaterial = null;
+  scene.background = background;
+  camera.layers.mask = layers;
+  renderer.render(battleScene, battleCam);
+  renderer.autoClear = autoClear;
+  renderer.shadowMap.autoUpdate = shadows;
 }
 
 function drawFrame(battle, i) {
   const g = battleCanvas.getContext('2d');
   g.clearRect(0, 0, battleCanvas.width, battleCanvas.height);
   battle.draw(g, i);
+  battleTexture.needsUpdate = true;
   battleFrame = i;
 }
 
@@ -1034,7 +1088,7 @@ async function playBattle(battleP, mover, victim, move, stale) {
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;
-  showBattleCanvas(battle.meta);
+  showBattle(battle.meta, move.to);
   mover.group.visible = false;
   victim.group.visible = false;
   removePiece(victim);
@@ -1044,7 +1098,7 @@ async function playBattle(battleP, mover, victim, move, stale) {
   // dreht er sich in seine Grundrichtung
   mover.fig.root.rotation.y = mover.fig.homeFacing;
   mover.group.visible = true;
-  battleCanvas.style.display = 'none';
+  hideBattle();
   await checkpoint('sieger');
   mover.fig.homeFacing = BASE_YAW[mover.color];
   battlePhase = 'zurueck';
@@ -1431,7 +1485,7 @@ function newGame(fen, restore) {
   battlePhase = null;
   battleScale = 1;
   for (const p of livePieces) p.group.scale.setScalar(1);
-  battleCanvas.style.display = 'none';
+  hideBattle();
   controls.target.set(0, 0, 0);
   controls.enabled = true;
   if (renderer.domElement.clientWidth) applyLensShift(renderer.domElement.clientWidth, renderer.domElement.clientHeight);
@@ -1600,6 +1654,7 @@ function resize() {
   camera.aspect = w / h;
   computeHomeFit();
   applyLensShift(w, h);
+  if (battleShown) layoutBattle();
   if (atHome && !battlePhase) cameraHome(false);
 }
 controls.addEventListener('start', () => { atHome = false; });
@@ -1634,6 +1689,7 @@ renderer.setAnimationLoop(() => {
   front.position.copy(FRONT_OFFSET).applyQuaternion(camera.quaternion).add(camera.position);
   front.target.position.copy(controls.target);
   if (settings.ao) composer.render(); else renderer.render(scene, camera);
+  if (battleShown) renderBattleVideo();
   updateStats();
 });
 
@@ -1720,8 +1776,14 @@ window.chessApp = {
   walkRolling: () => [...livePieces].filter((p) => p.roll).length,
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
-  battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size, canvas: battleCanvas.style.display === 'none' ? null
-    : battleCanvas.getBoundingClientRect().toJSON(), scene: renderer.domElement.getBoundingClientRect().toJSON() }),
+  battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
+    front: [...livePieces].filter((p) => p.group.layers.isEnabled(FRONT_LAYER)).map((p) => p.square), canvas: battleShown ? (() => {
+    // Lage des Videos in Bildschirmkoordinaten wie getBoundingClientRect (früher ein eigenes Element)
+    const s = renderer.domElement.getBoundingClientRect();
+    const r = battleShown.rect;
+    return { left: s.left + r.left, top: s.top + r.top, width: r.width, height: r.height, x: s.left + r.left,
+      y: s.top + r.top, right: s.left + r.left + r.width, bottom: s.top + r.top + r.height };
+  })() : null, scene: renderer.domElement.getBoundingClientRect().toJSON() }),
   // Bildschirmkoordinaten (CSS-Pixel) eines Feldmittelpunkts, optional in einer Höhe darüber
   squareToScreen: (sq, height = 0) => {
     const v = squareToPos(sq).setY(height).project(camera);

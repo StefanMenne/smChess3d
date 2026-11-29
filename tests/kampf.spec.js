@@ -201,6 +201,7 @@ async function captures(page, fen, moves) {
     await page.waitForFunction(() => window.chessApp.battleState().phase === 'anlauf', null, { timeout: 60_000 });
     await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
       && window.chessApp.battleState().frame >= 60, null, { timeout: 60_000 });
+    if (shot === 'kampf_vordere_reihe') expect((await state(page)).front.sort()).toEqual(['a2', 'e1', 'e4', 'f4']);
     await page.screenshot({ path: `${SHOTS}/${shot}.png` });
     await page.waitForFunction((k) => window.chessApp.isIdle() && window.chessApp.history().length === k, i + 1,
       { timeout: 90_000 });
@@ -261,5 +262,12 @@ test('Ritter: Springer schlagen Springer, beide Farben (Sxe5 Sxe5, Modus Beide)'
     [['f3', 'e5', 'kampf_springer_blau'], ['c6', 'e5', 'kampf_springer_rot']]);
   expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Nxe5', 'Nxe5']);
   expect(await page.evaluate(() => window.chessApp.pieceAt('e5'))).toBe('bn');
+  expect(errors).toEqual([]);
+});
+
+test('Ritter: Figuren vor dem Kampffeld stehen vor dem Video (Lxe5 mit Dame e4, Turm f4)', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await captures(page, '4k3/7p/8/4b3/4QR2/2B5/P7/4K3 w - - 0 1', [['c3', 'e5', 'kampf_vordere_reihe']]);
+  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Bxe5']);
   expect(errors).toEqual([]);
 });
