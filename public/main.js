@@ -81,7 +81,12 @@ const battleDir = (kind, code) => `assets/sets/ritter/kampf/${kind}/${
   { p: 'bauer', n: 'springer', b: 'laeufer', r: 'turm', q: 'dame', k: 'koenig' }[code[1]]}_${code[0] === 'w' ? 'weiss' : 'schwarz'}`;
 const PIECE_SET_LOOK = {
   // Schnitzfiguren: Weiß Esche, Schwarz Nussbaum; Bewegungen aus tools/anim_figur.py, Turm aus tools/rig_turm.py
-  schnitz: { height: PIECE_HEIGHT, matt: true },
+  // Geräusche: ein Holzklacken je Schritt für alle gehenden Figuren (König tiefer, Bauer heller), der Turm rollt auf
+  // Holzrädern (generate_sound, zerlegt bzw. geschleift mit sounds.py aus dem gb10-assets-Skill sounds)
+  schnitz: { height: PIECE_HEIGHT, matt: true,
+    sounds: { dir: 'assets/sets/schnitz/ton', gain: 0.4,
+      step: { default: Array.from({ length: 13 }, (_, i) => `klack_${i + 1}.mp3`) },
+      roll: { r: 'rollen.mp3' }, rate: { p: 1.1, k: 0.88 } } },
   // Tierfiguren: Originalgröße × 1,05, Materialien unverändert, der Hasen-Bauer hüpft
   // Gedrechselte Staunton-Figuren (tools/staunton): Weiß Buchsbaum, Schwarz Ebenholz; Höhen aus den Modellen
   staunton: { scale: 1, top: 1.85, walkSpeed: 1.6, rigid: true, jump: { springer: 0.9 }, materials: true },
@@ -874,14 +879,24 @@ async function pieceSound(piece, event) {
     const src = audio.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
+    // MP3/AAC bringen am Anfang und Ende Stille mit (Encoder-Vorlauf): nur den hörbaren Teil schleifen, sonst Lücke
+    [src.loopStart, src.loopEnd] = audibleRange(buffer);
     src.playbackRate.value = snd.rate;
     const g = audio.createGain();
     g.gain.setValueAtTime(0, audio.currentTime);
     g.gain.linearRampToValueAtTime(snd.gain, audio.currentTime + 0.15);
     src.connect(g).connect(audio.destination);
-    src.start(0, Math.random() * buffer.duration);
+    src.start(0, src.loopStart + Math.random() * (src.loopEnd - src.loopStart));
     piece.roll = { src, g };
   }
+}
+function audibleRange(buffer) {
+  const d = buffer.getChannelData(0);
+  let a = 0;
+  let b = d.length - 1;
+  while (a < b && Math.abs(d[a]) < 1e-3) a++;
+  while (b > a && Math.abs(d[b]) < 1e-3) b--;
+  return [a / buffer.sampleRate, (b + 1) / buffer.sampleRate];
 }
 function stopRoll(piece) {
   const r = piece.roll;
