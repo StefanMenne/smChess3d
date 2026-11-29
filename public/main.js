@@ -379,6 +379,18 @@ function updateTweens(dt) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// wie tween, aber nach der echten Uhr (Kampfvideos laufen in Echtzeit, die Spieluhr bremst bei wenigen Bildern/s)
+function realTime(duration, fn) {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / 1000 / duration);
+      fn(t);
+      if (t >= 1) resolve(); else requestAnimationFrame(step);
+    };
+    step();
+  });
+}
 
 function angleLerp(a, b, t) {
   const d = ((b - a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
@@ -753,7 +765,11 @@ const BATTLE = {
   zoom: 1.1,       // s Kamerafahrt hin bzw. zurück
   fps: 24,
   fade: 12,        // Bilder, über die das Opfer am Ende seines Sterbevideos ausgeblendet wird
+  xfade: 0.3,      // s Überblenden 3D-Figuren <-> Video am Anfang und am Ende (kleine Unterschiede fallen nicht auf)
 };
+// Videobereich (frac, up) gilt für alle Videos, außer ein Video bringt eigene Werte in meta.json mit (engerer
+// Ausschnitt = mehr Pixel je Kämpfer, z. B. für Kombi-Videos); das Studio rendert dann mit denselben Werten
+const battleRegion = (meta) => ({ frac: meta?.frac ?? BATTLE.frac, up: meta?.up ?? BATTLE.up });
 const battleFrames = new Map();   // Ordner -> Promise<{ frames: Image[], meta }>
 let battleShift = null;           // Bildverschiebung während der Kampfkamera (statt homeFit.shift)
 let battleScale = 1;              // Größe aller Figuren (BATTLE.shrink in der Kampfkamera)
@@ -1015,12 +1031,15 @@ function hideBattle() {
   for (const p of livePieces) p.group.traverse((o) => o.layers.disable(FRONT_LAYER));
 }
 // Lage des Videos: Quadrat mit Kantenlänge frac der Bildhöhe, um up über der Bildmitte (auch nach Größenänderung)
+function battleRect(meta, w, h) {
+  const { frac, up } = battleRegion(meta);
+  const size = h * frac;
+  return { left: (w - size) / 2, top: (h - size) / 2 - up * h, width: size, height: size };
+}
 function layoutBattle() {
   const w = renderer.domElement.clientWidth;
   const h = renderer.domElement.clientHeight;
-  const size = h * BATTLE.frac;
-  const left = (w - size) / 2;
-  const top = (h - size) / 2 - BATTLE.up * h;
+  const { left, top, width: size } = battleRect(battleShown.meta, w, h);
   Object.assign(battleCam, { left: 0, right: w, top: h, bottom: 0 });
   battleCam.updateProjectionMatrix();
   battleQuad.scale.set(size, size, 1);
@@ -1060,7 +1079,8 @@ function drawFrame(battle, i) {
 // Spielt die Bilder in Echtzeit ab (übersprungene Bilder bei Rucklern statt Zeitlupe); hält am ersten und letzten Bild
 // für den Test (Haltepunkte 'video', 'videoEnde')
 let currentBattle = null;   // laufende Bildfolge (Test: battleDrawFrame)
-async function playFrames(battle, fps, stale) {
+// onTime(s): je Bild mit der seit dem Start vergangenen Zeit (Überblendung im selben Takt wie das Video)
+async function playFrames(battle, fps, stale, onTime) {
   currentBattle = battle;
   drawFrame(battle, 0);
   await checkpoint('video');
@@ -1068,8 +1088,10 @@ async function playFrames(battle, fps, stale) {
   await new Promise((done) => {
     const start = performance.now();
     const step = () => {
-      const i = Math.floor((performance.now() - start) / 1000 * fps);
+      const t = (performance.now() - start) / 1000;
+      const i = Math.floor(t * fps);
       if (stale() || i >= battle.count) { done(); return; }
+      onTime?.(t);
       drawFrame(battle, i);
       requestAnimationFrame(step);
     };
@@ -1113,17 +1135,32 @@ async function playBattle(battleP, mover, victim, move, stale) {
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;
+  // Video einblenden: es läuft schon, die 3D-Kämpfer bleiben bis zum Ende der Überblendung stehen
   showBattle(battle.meta, move.to);
-  mover.group.visible = false;
-  victim.group.visible = false;
-  removePiece(victim);
-  mover.group.position.copy(centre);
-  await playFrames(battle, battle.meta.fps ?? BATTLE.fps, stale);
-  // Der Sieger steht wie im letzten Bild in der Mitte und schaut zur Ecke des Opfers; mit der Rückfahrt der Kamera
-  // dreht er sich in seine Grundrichtung
+  battleQuad.material.opacity = 0;
+  let replaced = false;
+  const replace = () => {
+    if (replaced) return;
+    replaced = true;
+    mover.group.visible = false;
+    victim.group.visible = false;
+    removePiece(victim);
+    mover.group.position.copy(centre);
+  };
+  await playFrames(battle, battle.meta.fps ?? BATTLE.fps, stale, (t) => {
+    battleQuad.material.opacity = Math.min(1, t / BATTLE.xfade);
+    if (t >= BATTLE.xfade) replace();
+  });
+  battleQuad.material.opacity = 1;
+  replace();   // Video kürzer als die Überblendung oder abgebrochen
+  if (stale()) return;
+  // Der Sieger steht wie im letzten Bild in der Mitte und schaut zur Ecke des Opfers; das Video blendet über ihm aus.
+  // Mit der Rückfahrt der Kamera dreht er sich in seine Grundrichtung
   mover.fig.root.rotation.y = mover.fig.homeFacing;
   mover.group.visible = true;
+  await realTime(BATTLE.xfade, (t) => { battleQuad.material.opacity = 1 - t; });
   hideBattle();
+  battleQuad.material.opacity = 1;
   await checkpoint('sieger');
   mover.fig.homeFacing = BASE_YAW[mover.color];
   battlePhase = 'zurueck';
@@ -1135,7 +1172,7 @@ let battlePhase = null;   // Test: 'anlauf', 'bereit', 'video', 'videoEnde', 'si
 
 // Studio für die Videovorlagen: Szene ohne Brett vor einfarbigem Hintergrund, Kampfkamera (quadratischer Ausschnitt wie
 // das Video im Spiel). Liefert Kamera, Feldmitte, Ecken und show(code, pos, yaw) zum Aufstellen einer Figur.
-function studioSetup(size, background) {
+function studioSetup(size, background, region = battleRegion()) {
   renderer.setAnimationLoop(null);
   for (const p of livePieces) p.group.visible = false;
   scene.traverse((o) => { if (o.isMesh && !o.userData.studio) o.visible = false; });
@@ -1159,8 +1196,8 @@ function studioSetup(size, background) {
   const view = battleView(sq, 1);
   // Ausschnitt eines (gedachten) Vollbilds der Höhe full: Kantenlänge size, Mitte um up über der Bildmitte
   const cam = new THREE.PerspectiveCamera(camera.fov, 1, camera.near, camera.far);
-  const full = size / BATTLE.frac;
-  cam.setViewOffset(full, full, (full - size) / 2, (full - size) / 2 - BATTLE.up * full, size, size);
+  const full = size / region.frac;
+  cam.setViewOffset(full, full, (full - size) / 2, (full - size) / 2 - region.up * full, size, size);
   cam.position.copy(view.pos);
   cam.lookAt(view.target);
   cam.updateMatrixWorld();
@@ -1175,8 +1212,9 @@ function studioSetup(size, background) {
 // Studio-Standbilder: phase 'start': beide in ihren Ecken einander zugewandt; 'angreifer' bzw. 'opfer': nur diese
 // Figur in ihrer Ecke (Vorlagen für getrennte Angriffs- und Sterbevideos); 'end': der Angreifer allein in der Mitte,
 // Blick zur Ecke des Opfers. Liefert ein PNG als data-URL. Danach Seite neu laden.
-function battleStudio({ attacker = 'wp', victim = 'bp', phase = 'start', size = 1024, background = 0x00ff00 } = {}) {
-  const { cam, centre, corner, show } = studioSetup(size, background);
+// frac, up: eigener Videobereich (wie später in meta.json), sonst der gemeinsame aus BATTLE
+function battleStudio({ attacker = 'wp', victim = 'bp', phase = 'start', size = 1024, background = 0x00ff00, frac, up } = {}) {
+  const { cam, centre, corner, show } = studioSetup(size, background, battleRegion({ frac, up }));
   const a = corner[attacker[0]];
   const v = corner[victim[0]];
   if (phase === 'start' || phase === 'angreifer') show(attacker, a, yawTowards(a, v));
@@ -1818,10 +1856,14 @@ window.chessApp = {
   battleContinue: () => battleGate?.(),
   // Test: beide Seiten selbst ziehen (kein Computer), startet ein neues Spiel
   bothSides: (on) => { bothSidesTest = on; newGame(); },
+  // Lage des Videobereichs (CSS-Pixel im Spielbild) für meta, z. B. { frac, up } eines Videos mit eigenem Ausschnitt
+  battleRect: (meta) => battleRect(meta, renderer.domElement.clientWidth, renderer.domElement.clientHeight),
   // Test/Doku: bestimmtes Bild der laufenden Kampfszene zeigen (während sie am Haltepunkt 'video' wartet)
   battleDrawFrame: (i) => currentBattle && drawFrame(currentBattle, Math.min(i, currentBattle.count - 1)),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
     camera: camera.position.toArray(),
+    opacity: battleQuad.material.opacity,
+    live: livePieces.size,   // Figuren in der Szene (das Opfer verschwindet erst nach der Überblendung)
     front: [...livePieces].filter((p) => p.group.layers.isEnabled(FRONT_LAYER)).map((p) => p.square), canvas: battleShown ? (() => {
     // Lage des Videos in Bildschirmkoordinaten wie getBoundingClientRect (früher ein eigenes Element)
     const s = renderer.domElement.getBoundingClientRect();

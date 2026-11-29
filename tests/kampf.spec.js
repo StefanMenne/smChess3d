@@ -48,7 +48,8 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   expect((await hoehe()) / h0).toBeCloseTo(0.9, 2);   // im Kampf alle Figuren auf 0,9 (BATTLE.shrink)
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video', 'kampf_3_video_erstes');
-  // Video: beide Figuren sind ersetzt, das Feld liegt exakt in der Bildmitte, das Video sitzt über der Mitte
+  // Video: das Feld liegt exakt in der Bildmitte, das Video sitzt über der Mitte; es blendet erst ein (Überblendung),
+  // die 3D-Kämpfer stehen noch
   const s = await state(page);
   const centre = await page.evaluate(() => window.chessApp.squareToScreen('d5'));
   expect(Math.abs(centre.x - (s.scene.left + s.scene.width / 2))).toBeLessThan(0.5);
@@ -56,6 +57,8 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   expect(Math.abs(s.canvas.left + s.canvas.width / 2 - centre.x)).toBeLessThan(1);
   expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.85, 0);
   expect(await page.evaluate(() => window.chessApp.pieceCount())).toBe(30);   // Angreifer zählt erst nach dem Zug
+  expect(s.live).toBe(32);   // Opfer steht noch in der Szene (Überblendung)
+  expect(s.opacity).toBe(0);
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
   // Ton: Angriff und Sterben laufen (Schalter „Ton“ in den Einstellungen ist standardmäßig an)
@@ -63,6 +66,9 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
     && window.chessApp.battleState().frame > 0);
   expect((await state(page)).sounds).toBe(2);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 40);
+  // nach der Überblendung: Video voll da, beide 3D-Kämpfer ersetzt (Angreifer zählt erst nach dem Zug)
+  expect((await state(page)).opacity).toBe(1);
+  expect((await state(page)).live).toBe(31);
   await page.screenshot({ path: `${SHOTS}/kampf_4_video_mitte.png` });
   await step('videoEnde', 'kampf_5_video_letztes');
   await page.evaluate(() => window.chessApp.battleContinue());
@@ -70,8 +76,10 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   expect((await state(page)).canvas).toBeNull();
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().phase === null, null, { timeout: 15_000 });
+  // Haltepunkte aus: schlägt der Computer zurück, liefe sonst seine Kampfszene in den Haltepunkt und bliebe stehen
+  await page.evaluate(() => window.chessApp.battleStepping(false));
   await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length === 2, null,
-    { timeout: 90_000 });   // Antwort des Computers; als erster Test (kalter Start) teils über 60 s
+    { timeout: 150_000 });   // Antwort des Computers samt Animation (bei Zurückschlagen mit Kampfszene)
   expect(await page.evaluate(() => window.chessApp.history()[0])).toBe('exd5');   // Historie ab der FEN
   expect(await page.evaluate(() => window.chessApp.pieceAt('d5'))).toMatch(/^(wp|b.)$/);   // Schwarz darf zurückschlagen
   const back = await page.evaluate(() => window.chessApp.squareToScreen('d5'));
@@ -167,7 +175,7 @@ test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, beid
   expect(errors).toEqual([]);
 });
 
-// Schlagfolge im beide Seiten: je Zug wird die Kampfszene bis ins Video abgewartet und mitten im Video fotografiert
+// Schlagfolge, beide Seiten zieht der Test: je Zug wird die Kampfszene bis ins Video abgewartet und mitten im Video fotografiert
 async function captures(page, fen, moves) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -277,4 +285,17 @@ test('Ritter: mit Schwarz hat der Spieler Blau vorn, Kampfkamera von seiner Seit
     null, { timeout: 90_000 });
   expect(await page.evaluate(() => window.chessApp.history()[0])).toBe('exd4');
   expect(errors).toEqual([]);
+});
+
+test('Ritter: Videobereich je Video (meta.frac/up), sonst der gemeinsame', async ({ page }) => {
+  await page.goto('/?figurensatz=ritter&brett=schnitz');
+  await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
+  const [std, own, h, w] = await page.evaluate(() => [window.chessApp.battleRect({}),
+    window.chessApp.battleRect({ frac: 0.6, up: 0.08 }), window.chessApp.battleState().scene.height,
+    window.chessApp.battleState().scene.width]);
+  expect(std.height).toBeCloseTo(h * 0.85, 3);
+  expect(std.top).toBeCloseTo((h - std.height) / 2 - 0.12 * h, 3);
+  expect(own.height).toBeCloseTo(h * 0.6, 3);
+  expect(own.top).toBeCloseTo((h - own.height) / 2 - 0.08 * h, 3);
+  expect(own.left + own.width / 2).toBeCloseTo(w / 2, 3);
 });
