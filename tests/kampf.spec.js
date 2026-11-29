@@ -271,3 +271,28 @@ test('Ritter: Figuren vor dem Kampffeld stehen vor dem Video (Lxe5 mit Dame e4, 
   expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Bxe5']);
   expect(errors).toEqual([]);
 });
+
+test('Ritter: mit Schwarz hat der Spieler Blau vorn, Kampfkamera von seiner Seite (exd4)', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?figurensatz=ritter&brett=schnitz');
+  await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
+  await page.getByTestId('color').selectOption('b');
+  await page.evaluate(() => window.chessApp.newGame('4k3/8/8/4p3/3P4/8/8/4K3 b - - 0 1'));
+  await page.waitForTimeout(1500);
+  // Schwarz (Spieler) hat die blauen Modelle, Weiß die roten
+  expect(await page.evaluate(() => [window.chessApp.lookAt('e5'), window.chessApp.lookAt('d4')])).toEqual(['w', 'b']);
+  await clickSquare(page, 'e5');
+  await clickSquare(page, 'd4');
+  await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
+    && window.chessApp.battleState().frame >= 40, null, { timeout: 60_000 });
+  const s = await state(page);
+  // Kamera auf der Seite von Schwarz (-Z), Brett also nicht für den Kampf herumgedreht
+  expect(s.camera[2]).toBeLessThan(await page.evaluate(() => window.chessApp.squarePos('d4')[2]));
+  await page.screenshot({ path: `${SHOTS}/kampf_schwarz_spieler.png` });
+  await page.waitForFunction(() => window.chessApp.history().length >= 1 && window.chessApp.battleState().phase === null,
+    null, { timeout: 90_000 });
+  expect(await page.evaluate(() => window.chessApp.history()[0])).toBe('exd4');
+  expect(errors).toEqual([]);
+});

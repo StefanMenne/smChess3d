@@ -74,6 +74,9 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //   sounds:    Geräusche beim Laufen (Ordner dir): step je Art (oder default) eine Liste von Schrittgeräuschen, eines
 //              je Aufsetzen eines Fußes (models.js footfalls), zufällig gewählt; roll je Art eine Schleife, solange die
 //              Figur fährt (Turm auf Rädern); rate je Art Tonhöhe/Tempo (König tiefer); gain Lautstärke
+//   playerBlue: der Spieler hat immer die Modelle der weißen Seite (Ritter: Blau) vor sich; spielt er Schwarz, bekommen
+//              die schwarzen Figuren die blauen Modelle und Weiß die roten (Brett um 180° gedreht, regelkonform: die
+//              blaue Dame steht dann auf einem dunklen Feld). Kampfkamera und Videos sind so für beide Farben gleich
 //   only:      Satz im Aufbau: nur diese Modelle (Datei ohne .glb -> Höhe in Feldbreiten), alle übrigen kommen als
 //              Platzhalter aus dem Satz fallback (mit dessen Einstellungen)
 // Ordner eines Kampfvideos im Ritter-Satz: kampf/<angriff|tod>/<art>_<weiss|schwarz>
@@ -104,7 +107,7 @@ const PIECE_SET_LOOK = {
     // Weißer König: Umhang und Fahne verschieben die Umrissmitte, die Füße stünden 0,08 Feldbreiten vor der Feldmitte;
     // schwarzer König: nur die Schwertspitze berührte das Brett, die Sohlen schwebten (gemessen mit pieceBounds)
     offset: { koenig_weiss: { back: 0.043, down: 0.003 }, koenig_schwarz: { down: 0.008 } },
-    top: 2.12, fixedView: true,
+    top: 2.12, fixedView: true, playerBlue: true,
     // Geräusche beim Laufen (tools/ritter/ton_schritte.py aus generate_sound): Rüstungsschritte, König tiefer, Bauer
     // und Dame heller; der Turm rollt
     sounds: { dir: 'assets/sets/ritter/ton', gain: 0.35,
@@ -512,7 +515,7 @@ function applyPieceStyle(piece) {
 
 /** Helligkeitsregler je Seite: multipliziert die Materialfarbe (Textur bleibt, Licht/Schatten-Verhältnis auch). */
 function applyPieceLight(piece) {
-  const f = light[piece.color === 'w' ? 'white' : 'black'];
+  const f = light[piece.look === 'w' ? 'white' : 'black'];   // Regler gelten für das Aussehen (Ritter: Blau/Rot)
   eachMesh(piece, (o) => {
     const m = o.userData.original ?? o.material;
     // Ausgangsfarbe am Material merken: Figuren desselben Modells teilen sich ihr Material
@@ -562,7 +565,8 @@ async function loadModels() {
 
 
 function createPiece(color, type, square) {
-  const model = templates[color + type];
+  const look = modelColor(color);
+  const model = templates[look + type];
   // Material des Modells bleibt unverändert (pure); Weiß schaut nach hinten (-Z, zu Schwarz), Schwarz nach vorn
   const fig = new ModelFigure(model, model.pieceHeight, 0xffffff, BASE_YAW[color], 0, true);
   addOutlines(fig.root);
@@ -570,12 +574,18 @@ function createPiece(color, type, square) {
   fig.root.position.copy(squareToPos(square));
   scene.add(fig.root);
 
-  const piece = { color, type, square, fig, group: fig.root };
+  const piece = { color, type, square, look, fig, group: fig.root };
   applyPieceStyle(piece);
   applyPieceMaterial(piece);
   applyPieceLight(piece);
   livePieces.add(piece);
   return piece;
+}
+
+// Farbe des Modells (Aussehen) einer Seite: mit playerBlue bekommt die Seite des Spielers immer die weißen Modelle
+function modelColor(color) {
+  const swap = PIECE_SET_LOOK[choice.figuren].playerBlue && playerColor === 'b';
+  return swap ? (color === 'w' ? 'b' : 'w') : color;
 }
 
 function removePiece(piece) {
@@ -766,16 +776,17 @@ let battleShown = null;   // { meta, rect } während das Video läuft
 // Ordner der Bildfolgen eines Kampfs (ein Kombi-Video oder Angriff + Tod)
 function battleDirs(mover, victim) {
   const look = PIECE_SET_LOOK[choice.figuren];
-  const a = `${mover.color}${mover.type}`;
-  const v = `${victim.color}${victim.type}`;
+  const a = `${mover.look}${mover.type}`;
+  const v = `${victim.look}${victim.type}`;
   const pair = look.battles?.[`${a}-${v}`];
   return (pair ? [pair] : [look.attacks?.[a], look.deaths?.[v]]).filter(Boolean);
 }
 
 function battleFor(mover, victim) {
   const look = PIECE_SET_LOOK[choice.figuren];
-  const a = `${mover.color}${mover.type}`;
-  const v = `${victim.color}${victim.type}`;
+  // Videos nach Aussehen (w = Blau, b = Rot), nicht nach Schachfarbe
+  const a = `${mover.look}${mover.type}`;
+  const v = `${victim.look}${victim.type}`;
   const pair = look.battles?.[`${a}-${v}`];
   if (pair) {
     return loadBattle(pair).then(({ frames, meta }) => ({ meta, count: frames.length,
@@ -799,7 +810,7 @@ function battleFor(mover, victim) {
     };
     const drawAttacker = (g, i) => g.drawImage(atk.frames[Math.min(Math.max(0, i - wait), atk.frames.length - 1)], 0, 0,
       g.canvas.width, g.canvas.height);
-    const order = mover.color === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
+    const order = mover.look === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
     return { meta: atk.meta, count: Math.max(atk.frames.length + wait, start + n),
       sounds: [{ buffer: atk.sound, at: wait }, { buffer: die.sound, at: start }],
       draw: (g, i) => order.forEach((d) => d(g, i)) };
@@ -940,11 +951,14 @@ function stopSounds() {
   battleVoices = [];
 }
 
-// Kampfkamera zum Feld: Position und Blickziel (Blick aus Richtung Weiß, gleiche Neigung wie die Startansicht)
-function battleView(sq) {
+// Seite, von der aus der Spieler schaut: +1 von Weiß (+Z), -1 von Schwarz bzw. nach „Brett drehen“
+const viewSide = () => ((playerColor === 'w') !== flipped ? 1 : -1);
+
+// Kampfkamera zum Feld: Position und Blickziel (Blick von der Seite des Spielers, gleiche Neigung wie die Startansicht)
+function battleView(sq, side = viewSide()) {
   const c = squareToPos(sq);
-  return { pos: c.clone().add(new THREE.Vector3(0, Math.sin(HOME_ELEVATION), Math.cos(HOME_ELEVATION)).multiplyScalar(BATTLE.dist)),
-    target: c };
+  return { pos: c.clone().add(new THREE.Vector3(0, Math.sin(HOME_ELEVATION), Math.cos(HOME_ELEVATION) * side)
+    .multiplyScalar(BATTLE.dist)), target: c };
 }
 
 // Weiche Kamerafahrt zwischen zwei Ansichten (Position, Blickziel, Bildverschiebung, Größe aller Figuren)
@@ -964,25 +978,27 @@ function cameraMove(to, duration) {
 }
 
 function homeView() {
-  const side = (playerColor === 'w') !== flipped ? 1 : -1;
+  const side = viewSide();
   const d = homeFit.dist;
   return { pos: new THREE.Vector3(0, Math.sin(HOME_ELEVATION) * d, Math.cos(HOME_ELEVATION) * d * side),
     target: new THREE.Vector3(0, 0, 0), shift: homeFit.shift, scale: 1 };
 }
 
 const yawTowards = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
-const battleCorners = (centre) => ({
-  w: centre.clone().add(new THREE.Vector3(-BATTLE.corner, 0, BATTLE.corner)),
-  b: centre.clone().add(new THREE.Vector3(BATTLE.corner, 0, -BATTLE.corner)),
+// Ecken der Kämpfer nach Aussehen: Blau (w) vorn links, Rot (b) hinten rechts, von der Kampfkamera aus gesehen
+const battleCorners = (centre, side = viewSide()) => ({
+  w: centre.clone().add(new THREE.Vector3(-BATTLE.corner * side, 0, BATTLE.corner * side)),
+  b: centre.clone().add(new THREE.Vector3(BATTLE.corner * side, 0, -BATTLE.corner * side)),
 });
 
-// Video zeigen: Leinwand in Videogröße, vordere Reihen (näher an der Kampfkamera, die von Weiß her schaut) markieren
+// Video zeigen: Leinwand in Videogröße, vordere Reihen (näher an der Kampfkamera, also an der Seite des Spielers) markieren
 function showBattle(meta, sq) {
   battleCanvas.width = meta.size;
   battleCanvas.height = meta.size;
   const z = squareToPos(sq).z;
+  const side = viewSide();
   for (const p of livePieces) {
-    if (p.group.position.z > z + 0.5) p.group.traverse((o) => o.layers.enable(FRONT_LAYER));
+    if ((p.group.position.z - z) * side > 0.5) p.group.traverse((o) => o.layers.enable(FRONT_LAYER));
   }
   battleShown = { meta };
   layoutBattle();
@@ -1068,8 +1084,8 @@ async function checkpoint(name) {
 async function playBattle(battleP, mover, victim, move, stale) {
   const centre = squareToPos(move.to);
   const corner = battleCorners(centre);
-  const mine = corner[mover.color];
-  const theirs = corner[victim.color];
+  const mine = corner[mover.look];
+  const theirs = corner[victim.look];
   const path = movePath(move.piece, mover.group.position.clone(), centre, mover.fig.model);
   path[path.length - 1] = mine;
   battlePhase = 'anlauf';
@@ -1118,7 +1134,7 @@ function studioSetup(size, background) {
   scene.fog = null;
   const sq = 'e4';
   const centre = squareToPos(sq);
-  const corner = battleCorners(centre);
+  const corner = battleCorners(centre, 1);   // Studio immer von Weiß aus (so sind die Videos gerendert)
   const show = (code, pos, yaw) => {
     const p = createPiece(code[0], code[1], sq);
     p.group.position.copy(pos);
@@ -1131,7 +1147,7 @@ function studioSetup(size, background) {
     p.fig.mixer.update(0);
     return p;
   };
-  const view = battleView(sq);
+  const view = battleView(sq, 1);
   // Ausschnitt eines (gedachten) Vollbilds der Höhe full: Kantenlänge size, Mitte um up über der Bildmitte
   const cam = new THREE.PerspectiveCamera(camera.fov, 1, camera.near, camera.far);
   const full = size / BATTLE.frac;
@@ -1439,7 +1455,7 @@ async function viewForMove() {
 }
 
 function cameraHome(animated = true) {
-  const side = (playerColor === 'w') !== flipped ? 1 : -1;
+  const side = viewSide();
   // Beschriftung zum Betrachter drehen
   for (const l of labels) l.rotation.z = side > 0 ? 0 : Math.PI;
   atHome = true;
@@ -1702,6 +1718,9 @@ window.chessApp = {
   history: () => game.history(),
   isIdle: () => !busy && !thinking && tweens.size === 0 && [...livePieces].every((p) => !p.fig.walk),
   playerColor: () => playerColor,
+  // Aussehen der Figur auf einem Feld (Modellfarbe: w = weiße/blaue Modelle)
+  lookAt: (sq) => pieces.get(sq)?.look ?? null,
+  squarePos: (sq) => squareToPos(sq).toArray(),
   newGame: (fen, pgn) => newGame(fen, pgn ? { pgn } : undefined),
   pieceAt: (sq) => {
     const p = pieces.get(sq);
@@ -1777,6 +1796,7 @@ window.chessApp = {
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
+    camera: camera.position.toArray(),
     front: [...livePieces].filter((p) => p.group.layers.isEnabled(FRONT_LAYER)).map((p) => p.square), canvas: battleShown ? (() => {
     // Lage des Videos in Bildschirmkoordinaten wie getBoundingClientRect (früher ein eigenes Element)
     const s = renderer.domElement.getBoundingClientRect();
