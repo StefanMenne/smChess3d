@@ -9,6 +9,10 @@ ist per Agent Coding mit Claude Code entstanden, die Figuren mit lokal betrieben
 
 ![Staunton-Figuren, gedrechselt: Weiß aus Buchsbaum, Schwarz aus Palisander](docs/staunton.jpg)
 
+![Ritter-Satz: blaue Ritter gegen rote, Partie im Mittelspiel](docs/ritter.jpg)
+
+![Kampfszene der Ritter: ein Bauer schlägt einen Bauern](docs/ritter_kampf.jpg)
+
 ## Starten
 
 Linux/macOS: `./start.sh`, Windows: Doppelklick auf `start.bat`. Beim ersten Start werden die
@@ -19,6 +23,9 @@ Abhängigkeiten und Chromium automatisch installiert (Node.js muss vorhanden sei
 - Vollständige Schachregeln einschließlich Rochade, en passant, Bauernumwandlung und Remisregeln
 - Computergegner in vier Stärken, Spiel mit Weiß oder Schwarz, Zugrücknahme, Zugliste
 - Frei drehbare Kamera; Figuren gehen über das Brett, der Springer um die Ecke, geschlagene Figuren fallen um
+- Ritter-Satz mit Kampfszenen: beim Schlagen fährt die Kamera an das Feld, beide Figuren kämpfen in einem
+  vorgerenderten Video mit Ton; der Spieler hat immer die blauen Ritter vor sich, auch mit Schwarz
+- Laufgeräusche: Schritte im Takt der Füße, rollende Türme (Ritter und Schnitzfiguren)
 - Figurensatz und Brett getrennt wählbar, Licht und Helligkeit einstellbar (im Browser gespeichert)
 
 ## Erstellung
@@ -26,7 +33,7 @@ Abhängigkeiten und Chromium automatisch installiert (Node.js muss vorhanden sei
 Der Code und die 3D-Figuren sind per Agent Coding mit **Claude Code** entstanden. Für die Figuren hat
 Claude Code Aufgaben an einen eigenen Rechner delegiert, einen **Asus Ascent GX10** (NVIDIA GB10), auf
 dem die KI-Modelle lokal laufen. Server, Werkzeuge und das Claude-Code-Plugin mit den Skills dafür stammen
-aus [gb10-assets](https://github.com/StefanMenne/gb10-assets) (Version 3.0.0). Über die Skills weiß
+aus [gb10-assets](https://github.com/StefanMenne/gb10-assets) (Version 3.2.0). Über die Skills weiß
 Claude Code, wie es die Werkzeuge auf dem Rechner aufruft.
 
 1. **Bildvorlagen:** Qwen-Image-2512 erzeugt aus einer Beschreibung Varianten jeder Figur. Jede Figur gibt
@@ -41,7 +48,17 @@ Claude Code, wie es die Werkzeuge auf dem Rechner aufruft.
      `WalkInPlace` (Füße als IK-Ziele mit Bodenkontakt, eigene Zwei-Knochen-IK) und speichert die
      Schrittlänge an der Figur, `anim_splice.py` setzt die Bewegungen ein, ohne Mesh und Material
      anzufassen. Der Turm, ein Rundturm auf einem Wagen, hat rollende Räder aus `rig_turm.py`.
-4. **Spiel:** Ebenfalls mit Claude Code geschrieben, im Browser mit JavaScript.
+4. **Kampfszenen der Ritter** (`tools/ritter/`): Ein Studio im Spiel rendert die Start- und Endbilder aus genau
+   der Kampfkamera vor Grün (`kampf_studio.mjs`). LTX-2.5 erzeugt daraus je Figur und Farbe ein Angriffs- und
+   ein Sterbevideo mit Ton (22 Videos), teils geführt von den Rig-Animationen als Steuervideo (Union-Control-
+   IC-LoRA). `kampf_frames.sh` stellt die Bilder frei, `kampf_ton.sh` legt den Ton ab; im Spiel werden
+   Angriff und Tod am Trefferbild zusammengesetzt. Einzelne Bilder sind von Hand nachbearbeitet (Vermerk
+   `retusche` in der jeweiligen `meta.json`).
+5. **Geräusche:** MOSS-SoundEffect erzeugt lange Aufnahmen mit vielen Schritten bzw. ein gleichmäßiges
+   Rollen; daraus werden einzelne Schritte geschnitten und Schleifen gebaut (Skill `sounds` von gb10-assets,
+   für die Ritter `tools/ritter/ton_schritte.py`). Das Spiel erkennt das Aufsetzen der Füße im Gangclip und
+   spielt dort einen Schritt.
+6. **Spiel:** Ebenfalls mit Claude Code geschrieben, im Browser mit JavaScript.
    - **Grafik:** Three.js lädt die Figuren als glTF und spielt ihre Animationen ab. Die Laufgeschwindigkeit
      ergibt sich aus der Schrittlänge, damit die Füße nicht rutschen. Beleuchtet wird mit einem selbst in
      Blender (Cycles) gerenderten Rundum-Bild eines Arbeitszimmers als HDR-Umgebung (`tools/umgebung/`), dazu
@@ -66,11 +83,12 @@ Claude Code, wie es die Werkzeuge auf dem Rechner aufruft.
 | Schnitzfiguren (Standard) | Schnitzbrett | Mittelalterliche Figuren im Stil geschnitzter Holzfiguren, Weiß Esche, Schwarz Nussbaum |
 | Staunton | Schnitzbrett | Klassische Turnierform, gedrechselt (Rotationskörper aus Profilen), Springerkopf als 3D-Modell; Weiß Buchsbaum, Schwarz Ebenholz; die Figuren gleiten, der Springer springt |
 | Tierfiguren | Spielzeugbrett | Spielzeugtiere: Hase, Pony, Schaf, Schnecke, Giraffe, Elefant; der Hasen-Bauer hüpft |
+| Ritter | Schnitzbrett | Gerüstete Figuren, Blau gegen Rot: Fußsoldaten, Ritter mit Pferdekopf-Helmzier, Kampfbischöfe, rollende Belagerungstürme, Königin mit Zepter, König mit Fahne; Kampfszenen beim Schlagen |
 
 Weitere Sätze kommen über `public/assets/sets/<satz>/` und einen Eintrag in `PIECE_SET_LOOK`
 (`public/main.js`) hinzu. Der Staunton-Satz entsteht mit `tools/staunton/drehen.py` (Ablauf in
 `tools/staunton/LIESMICH.md`), die Tierfiguren mit derselben Pipeline wie die Schnitzfiguren
-(`tools/tierschach/LIESMICH.md`).
+(`tools/tierschach/LIESMICH.md`), die Ritter ebenso, mit eigenen Profilen und Werkzeugen in `tools/ritter/`.
 
 ![Tierfiguren auf dem Spielzeugbrett](docs/tierfiguren.jpg)
 
@@ -79,9 +97,9 @@ Weitere Sätze kommen über `public/assets/sets/<satz>/` und einen Eintrag in `P
 | Pfad | Inhalt |
 |---|---|
 | `public/main.js` | Szene, Licht, Bretter, Spielablauf, Bedienung |
-| `public/models.js` | Figuren laden, Animationen abspielen, Laufen und Hüpfen |
+| `public/models.js` | Figuren laden, Animationen abspielen, Laufen und Hüpfen, Aufsetzen der Füße |
 | `public/ai-worker.js` | Computergegner (Alpha-Beta-Suche im Web Worker) |
-| `public/assets/sets/<satz>/*.glb` | je zwölf Figuren mit Skelett und Animationen |
+| `public/assets/sets/<satz>/*.glb` | je zwölf Figuren mit Skelett und Animationen; `ton/` Laufgeräusche, `ritter/kampf/` Kampfvideos als Einzelbilder |
 | `public/assets/board/` | Bild des Schnitzbretts (das Spielzeugbrett wird im Code gebaut) |
 | `public/licenses/` | Lizenztexte, die der Info-Dialog anzeigt |
 | `tools/` | Blender- und Python-Skripte für Rig und Bewegungen, Bilder für diese Seite |

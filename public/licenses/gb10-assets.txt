@@ -1,4 +1,4 @@
-gb10-assets 3.0.0 – https://github.com/StefanMenne/gb10-assets
+gb10-assets 3.2.0 – https://github.com/StefanMenne/gb10-assets
 ==============================================================
 
 MIT License

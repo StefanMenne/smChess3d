@@ -1053,7 +1053,9 @@ function drawFrame(battle, i) {
 
 // Spielt die Bilder in Echtzeit ab (übersprungene Bilder bei Rucklern statt Zeitlupe); hält am ersten und letzten Bild
 // für den Test (Haltepunkte 'video', 'videoEnde')
+let currentBattle = null;   // laufende Bildfolge (Test: battleDrawFrame)
 async function playFrames(battle, fps, stale) {
+  currentBattle = battle;
   drawFrame(battle, 0);
   await checkpoint('video');
   playSounds(battle.sounds ?? [], fps);
@@ -1796,6 +1798,8 @@ window.chessApp = {
   walkRolling: () => [...livePieces].filter((p) => p.roll).length,
   battleStepping: (on) => { battleStepping = on; },
   battleContinue: () => battleGate?.(),
+  // Test/Doku: bestimmtes Bild der laufenden Kampfszene zeigen (während sie am Haltepunkt 'video' wartet)
+  battleDrawFrame: (i) => currentBattle && drawFrame(currentBattle, Math.min(i, currentBattle.count - 1)),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
     camera: camera.position.toArray(),
     front: [...livePieces].filter((p) => p.group.layers.isEnabled(FRONT_LAYER)).map((p) => p.square), canvas: battleShown ? (() => {
