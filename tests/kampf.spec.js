@@ -57,8 +57,8 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kombi-Kampfvideo (exd5
   expect(Math.abs(s.canvas.left + s.canvas.width / 2 - centre.x)).toBeLessThan(1);
   expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.68, 0);   // Kombi-Video mit eigenem Bereich (meta.frac)
   expect(await page.evaluate(() => window.chessApp.pieceCount())).toBe(30);   // Angreifer zählt erst nach dem Zug
-  expect(s.live).toBe(32);   // Opfer steht noch in der Szene (Kombi-Video: meta.xfadeIn)
-  expect(s.opacity).toBe(0);
+  expect(s.live).toBe(31);   // harter Schnitt: beide 3D-Kämpfer sofort ersetzt (Angreifer zählt erst nach dem Zug)
+  expect(s.opacity).toBe(1);
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
   // Ton des Kombi-Videos läuft (Schalter „Ton“ in den Einstellungen ist standardmäßig an)
