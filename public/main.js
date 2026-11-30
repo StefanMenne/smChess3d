@@ -768,7 +768,10 @@ const BATTLE = {
   zoom: 1.1,       // s Kamerafahrt hin bzw. zurück
   fps: 24,
   fade: 12,        // Bilder, über die das Opfer am Ende seines Sterbevideos ausgeblendet wird
-  xfade: 0.3,      // s Überblenden 3D-Figuren <-> Video am Anfang und am Ende (kleine Unterschiede fallen nicht auf)
+  xfade: 0.3,      // s Ausblenden des Videos über dem 3D-Sieger am Ende (kleine Unterschiede fallen nicht auf)
+  // Am Anfang wird hart auf das erste Bild geschnitten: es ist genau die Studio-Figur. Ein Video mit nachbearbeitetem
+  // Startbild (Kombi-Videos, veredelt) bringt meta.xfadeIn mit: dann blendet sein erstes Bild STEHEND über die
+  // 3D-Kämpfer, erst danach läuft es (liefe es schon, sähe man die ersten, bereits veränderten Bilder durchscheinen)
 };
 // Videobereich (frac, up) gilt für alle Videos, außer ein Video bringt eigene Werte in meta.json mit (engerer
 // Ausschnitt = mehr Pixel je Kämpfer, z. B. für Kombi-Videos); das Studio rendert dann mit denselben Werten
@@ -1083,19 +1086,19 @@ function drawFrame(battle, i) {
 // Spielt die Bilder in Echtzeit ab (übersprungene Bilder bei Rucklern statt Zeitlupe); hält am ersten und letzten Bild
 // für den Test (Haltepunkte 'video', 'videoEnde')
 let currentBattle = null;   // laufende Bildfolge (Test: battleDrawFrame)
-// onTime(s): je Bild mit der seit dem Start vergangenen Zeit (Überblendung im selben Takt wie das Video)
-async function playFrames(battle, fps, stale, onTime) {
+// before(): nach dem Haltepunkt 'video', bevor das Video läuft (Einblenden des stehenden ersten Bilds)
+async function playFrames(battle, fps, stale, before) {
   currentBattle = battle;
   drawFrame(battle, 0);
   await checkpoint('video');
+  await before?.();
+  if (stale()) return;
   playSounds(battle.sounds ?? [], fps);
   await new Promise((done) => {
     const start = performance.now();
     const step = () => {
-      const t = (performance.now() - start) / 1000;
-      const i = Math.floor(t * fps);
+      const i = Math.floor((performance.now() - start) / 1000 * fps);
       if (stale() || i >= battle.count) { done(); return; }
-      onTime?.(t);
       drawFrame(battle, i);
       requestAnimationFrame(step);
     };
@@ -1139,9 +1142,11 @@ async function playBattle(battleP, mover, victim, move, stale) {
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;
-  // Video einblenden: es läuft schon, die 3D-Kämpfer bleiben bis zum Ende der Überblendung stehen
+  // Video zeigen: harter Schnitt (erstes Bild = Studio-Figur) oder, mit meta.xfadeIn, erstes Bild stehend einblenden;
+  // die 3D-Kämpfer bleiben bis zum Ende der Überblendung stehen
   showBattle(battle.meta, move.to);
-  battleQuad.material.opacity = 0;
+  const fadeIn = battle.meta.xfadeIn ?? 0;
+  battleQuad.material.opacity = fadeIn ? 0 : 1;
   let replaced = false;
   const replace = () => {
     if (replaced) return;
@@ -1151,12 +1156,13 @@ async function playBattle(battleP, mover, victim, move, stale) {
     removePiece(victim);
     mover.group.position.copy(centre);
   };
-  await playFrames(battle, battle.meta.fps ?? BATTLE.fps, stale, (t) => {
-    battleQuad.material.opacity = Math.min(1, t / BATTLE.xfade);
-    if (t >= BATTLE.xfade) replace();
+  if (!fadeIn) replace();
+  await playFrames(battle, battle.meta.fps ?? BATTLE.fps, stale, async () => {
+    if (fadeIn) await realTime(fadeIn, (t) => { battleQuad.material.opacity = t; });
+    replace();
   });
   battleQuad.material.opacity = 1;
-  replace();   // Video kürzer als die Überblendung oder abgebrochen
+  replace();   // abgebrochen
   if (stale()) return;
   // Der Sieger steht wie im letzten Bild in der Mitte und schaut zur Ecke des Opfers; das Video blendet über ihm aus.
   // Mit der Rückfahrt der Kamera dreht er sich in seine Grundrichtung

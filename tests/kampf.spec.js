@@ -57,7 +57,7 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kombi-Kampfvideo (exd5
   expect(Math.abs(s.canvas.left + s.canvas.width / 2 - centre.x)).toBeLessThan(1);
   expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.68, 0);   // Kombi-Video mit eigenem Bereich (meta.frac)
   expect(await page.evaluate(() => window.chessApp.pieceCount())).toBe(30);   // Angreifer zählt erst nach dem Zug
-  expect(s.live).toBe(32);   // Opfer steht noch in der Szene (Überblendung)
+  expect(s.live).toBe(32);   // Opfer steht noch in der Szene (Kombi-Video: meta.xfadeIn)
   expect(s.opacity).toBe(0);
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
@@ -160,6 +160,9 @@ test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, beid
   await step('bereit', 'kampf_rot_2_vorher');
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video', 'kampf_rot_3_video_erstes');
+  // getrennte Videos: harter Schnitt auf das erste Bild (= Studio-Figur), keine Überblendung mit den 3D-Kämpfern
+  expect((await state(page)).opacity).toBe(1);
+  expect((await state(page)).live).toBe(31);
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 45);
   await page.screenshot({ path: `${SHOTS}/kampf_rot_4_video_mitte.png` });
