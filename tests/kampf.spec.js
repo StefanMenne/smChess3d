@@ -17,7 +17,7 @@ async function clickSquare(page, sq) {
 
 const state = (page) => page.evaluate(() => window.chessApp.battleState());
 
-test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', async ({ page }) => {
+test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kombi-Kampfvideo (exd5)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -55,16 +55,16 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kampfvideo (exd5)', as
   expect(Math.abs(centre.x - (s.scene.left + s.scene.width / 2))).toBeLessThan(0.5);
   expect(Math.abs(centre.y - (s.scene.top + s.scene.height / 2))).toBeLessThan(0.5);
   expect(Math.abs(s.canvas.left + s.canvas.width / 2 - centre.x)).toBeLessThan(1);
-  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.85, 0);
+  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.68, 0);   // Kombi-Video mit eigenem Bereich (meta.frac)
   expect(await page.evaluate(() => window.chessApp.pieceCount())).toBe(30);   // Angreifer zählt erst nach dem Zug
   expect(s.live).toBe(32);   // Opfer steht noch in der Szene (Überblendung)
   expect(s.opacity).toBe(0);
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
-  // Ton: Angriff und Sterben laufen (Schalter „Ton“ in den Einstellungen ist standardmäßig an)
+  // Ton des Kombi-Videos läuft (Schalter „Ton“ in den Einstellungen ist standardmäßig an)
   await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
     && window.chessApp.battleState().frame > 0);
-  expect((await state(page)).sounds).toBe(2);
+  expect((await state(page)).sounds).toBe(1);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 40);
   // nach der Überblendung: Video voll da, beide 3D-Kämpfer ersetzt (Angreifer zählt erst nach dem Zug)
   expect((await state(page)).opacity).toBe(1);

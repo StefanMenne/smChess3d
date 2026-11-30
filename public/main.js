@@ -125,7 +125,10 @@ const PIECE_SET_LOOK = {
     attacks: Object.fromEntries(['p', 'n', 'b', 'r', 'q', 'k'].flatMap((t) => ['w' + t, 'b' + t])
       .map((c) => [c, battleDir('angriff', c)])),
     deaths: Object.fromEntries(['p', 'n', 'b', 'r', 'q'].flatMap((t) => ['w' + t, 'b' + t])
-      .map((c) => [c, battleDir('tod', c)])) },
+      .map((c) => [c, battleDir('tod', c)])),
+    // Kombi-Videos (Angreifer und Opfer in einem Video, echter Kontakt; das Opfer liegt am Ende tot in seiner Ecke und
+    // verschwindet mit dem Ausblenden, meta.fadeOut)
+    battles: { 'wp-bp': 'assets/sets/ritter/kampf/kombi/bauer_weiss-bauer_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
@@ -812,7 +815,8 @@ function battleFor(mover, victim) {
   const v = `${victim.look}${victim.type}`;
   const pair = look.battles?.[`${a}-${v}`];
   if (pair) {
-    return loadBattle(pair).then(({ frames, meta }) => ({ meta, count: frames.length,
+    return loadBattle(pair).then(({ frames, meta, sound }) => ({ meta, count: frames.length,
+      sounds: [{ buffer: sound, at: 0 }],
       draw: (g, i) => g.drawImage(frames[i], 0, 0, g.canvas.width, g.canvas.height) }));
   }
   const ad = look.attacks?.[a];
@@ -1158,7 +1162,8 @@ async function playBattle(battleP, mover, victim, move, stale) {
   // Mit der Rückfahrt der Kamera dreht er sich in seine Grundrichtung
   mover.fig.root.rotation.y = mover.fig.homeFacing;
   mover.group.visible = true;
-  await realTime(BATTLE.xfade, (t) => { battleQuad.material.opacity = 1 - t; });
+  // Kombi-Video mit liegendem Opfer im letzten Bild: länger ausblenden (meta.fadeOut s), damit es sanft verschwindet
+  await realTime(battle.meta.fadeOut ?? BATTLE.xfade, (t) => { battleQuad.material.opacity = 1 - t; });
   hideBattle();
   battleQuad.material.opacity = 1;
   await checkpoint('sieger');
