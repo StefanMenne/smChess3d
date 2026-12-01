@@ -13,6 +13,10 @@ ist per Agent Coding mit Claude Code entstanden, die Figuren mit lokal betrieben
 
 ![Kampfszene der Ritter: ein Bauer schlägt einen Bauern](docs/ritter_kampf.jpg)
 
+![Kampfszene der Ritter: die blaue Dame vereist den roten Belagerungsturm, der Eisturm zerfällt](docs/ritter_dame_turm.webp)
+
+[Kampfszene Dame gegen Turm als Video mit Ton](docs/ritter_dame_turm.mp4)
+
 ## Starten
 
 Linux/macOS: `./start.sh`, Windows: Doppelklick auf `start.bat`. Beim ersten Start werden die
@@ -53,7 +57,10 @@ Claude Code, wie es die Werkzeuge auf dem Rechner aufruft.
    ein Sterbevideo mit Ton (22 Videos), teils geführt von den Rig-Animationen als Steuervideo (Union-Control-
    IC-LoRA). `kampf_frames.sh` stellt die Bilder frei, `kampf_ton.sh` legt den Ton ab; im Spiel werden
    Angriff und Tod am Trefferbild zusammengesetzt. Einzelne Bilder sind von Hand nachbearbeitet (Vermerk
-   `retusche` in der jeweiligen `meta.json`).
+   `retusche` in der jeweiligen `meta.json`). Häufige Paare haben ein gemeinsames Kombi-Video mit echtem Kontakt
+   aus veredelten Start- und Endbildern (Qwen-Image-Edit), auch aus zwei aneinandergehängten Videos (die Dame
+   vereist den Turm, dann zerfällt er). `kampf_film.mjs` und `kampf_film.sh` nehmen eine Kampfszene im Spiel
+   Bild für Bild mit gesteuerter Uhr auf (Film für die README).
 5. **Geräusche:** MOSS-SoundEffect erzeugt lange Aufnahmen mit vielen Schritten bzw. ein gleichmäßiges
    Rollen; daraus werden einzelne Schritte geschnitten und Schleifen gebaut (Skill `sounds` von gb10-assets,
    für die Ritter `tools/ritter/ton_schritte.py`). Das Spiel erkennt das Aufsetzen der Füße im Gangclip und
