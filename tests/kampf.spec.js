@@ -139,7 +139,7 @@ test('Ritter: Kamera frei drehbar, beim Zug zurück in die Startansicht und gesp
   expect(errors).toEqual([]);
 });
 
-test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, beide Seiten)', async ({ page }) => {
+test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kombi-Kampfvideo (dxe4, beide Seiten)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -160,7 +160,8 @@ test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kampfvideo (dxe4, beid
   await step('bereit', 'kampf_rot_2_vorher');
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video', 'kampf_rot_3_video_erstes');
-  // getrennte Videos: harter Schnitt auf das erste Bild (= Studio-Figur), keine Überblendung mit den 3D-Kämpfern
+  // Kombi-Video: harter Schnitt auf das erste Bild, keine Überblendung mit den 3D-Kämpfern
+  expect((await state(page)).canvas.height).toBeCloseTo((await state(page)).scene.height * 0.68, 0);
   expect((await state(page)).opacity).toBe(1);
   expect((await state(page)).live).toBe(31);
   await page.evaluate(() => window.chessApp.battleContinue());

@@ -128,7 +128,8 @@ const PIECE_SET_LOOK = {
       .map((c) => [c, battleDir('tod', c)])),
     // Kombi-Videos (Angreifer und Opfer in einem Video, echter Kontakt; das Opfer liegt am Ende tot in seiner Ecke und
     // verschwindet mit dem Ausblenden, meta.fadeOut)
-    battles: { 'wp-bp': 'assets/sets/ritter/kampf/kombi/bauer_weiss-bauer_schwarz' } },
+    battles: { 'wp-bp': 'assets/sets/ritter/kampf/kombi/bauer_weiss-bauer_schwarz',
+      'bp-wp': 'assets/sets/ritter/kampf/kombi/bauer_schwarz-bauer_weiss' } },
 };
 
 // ---------------------------------------------------------------------------
