@@ -1130,7 +1130,12 @@ async function playBattle(battleP, mover, victim, move, stale) {
   path[path.length - 1] = mine;
   battlePhase = 'anlauf';
   battleWinner = mover;
+  battleVictim = victim;
   const view = { ...battleView(move.to), shift: 0, scale: BATTLE.shrink };
+  // Blickrichtung am Ende des Anlaufs: einander zugewandt (wie im Startbild des Videos). Schon vorher setzen, sonst
+  // drehen sich die Figuren in der Ecke erst in ihre Grundrichtung und danach schräg zum Gegner
+  mover.fig.homeFacing = yawTowards(mine, theirs);
+  victim.fig.homeFacing = yawTowards(theirs, mine);
   const [battle] = await Promise.all([
     battleP,
     mover.fig.walkPath(path),
@@ -1138,9 +1143,6 @@ async function playBattle(battleP, mover, victim, move, stale) {
     cameraMove(view, Math.max(BATTLE.zoom, mover.fig.travelTime(path))),
   ]);
   if (stale()) return;
-  // einander zuwenden (wie im Startbild des Videos)
-  mover.fig.homeFacing = yawTowards(mine, theirs);
-  victim.fig.homeFacing = yawTowards(theirs, mine);
   await wait(350);
   if (stale()) return;
   await checkpoint('bereit');
@@ -1190,6 +1192,7 @@ async function playBattle(battleP, mover, victim, move, stale) {
   battlePhase = null;
 }
 let battleWinner = null;   // Test: Figur des Angreifers im laufenden bzw. letzten Kampf
+let battleVictim = null;   // Test: Figur des Opfers
 let battlePhase = null;   // Test: 'anlauf', 'bereit', 'video', 'videoEnde', 'sieger', 'mitte', 'zurueck'
 
 // Studio für die Videovorlagen: Szene ohne Brett vor einfarbigem Hintergrund, Kampfkamera (quadratischer Ausschnitt wie
@@ -1884,6 +1887,9 @@ window.chessApp = {
   battleDrawFrame: (i) => currentBattle && drawFrame(currentBattle, Math.min(i, currentBattle.count - 1)),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
     winner: battleWinner?.group.position.toArray(),
+    // Lage und Blickrichtung (Gier) der beiden Kämpfer, für den Ablauf des Anlaufs
+    fighters: [battleWinner, battleVictim].map((p) => p && { pos: p.group.position.toArray(), yaw: p.fig.root.rotation.y,
+      walking: !!p.fig.walk }),
     camera: camera.position.toArray(),
     opacity: battleQuad.material.opacity,
     live: livePieces.size,   // Figuren in der Szene (das Opfer verschwindet erst nach der Überblendung)
