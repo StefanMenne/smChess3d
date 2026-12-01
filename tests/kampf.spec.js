@@ -232,6 +232,50 @@ test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (beide Seiten)
   expect(errors).toEqual([]);
 });
 
+test('Ritter: blaue Dame vereist roten Turm, bleibt in ihrer Ecke und geht danach in die Mitte (Dxe5)', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/?figurensatz=ritter&brett=schnitz');
+  await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
+  await page.evaluate(() => window.chessApp.bothSides(true));
+  await page.evaluate(() => window.chessApp.newGame('6k1/8/8/4r3/8/8/8/Q3K3 w - - 0 1'));
+  await page.evaluate(() => window.chessApp.battleStepping(true));
+  await page.waitForTimeout(1200);
+  await clickSquare(page, 'a1');
+  await clickSquare(page, 'e5');
+  const step = async (phase) => {
+    await page.waitForFunction((p) => window.chessApp.battleState().phase === p, phase, { timeout: 60_000 });
+    await page.waitForTimeout(300);
+  };
+  await step('bereit');
+  await page.evaluate(() => window.chessApp.battleContinue());
+  await step('video');
+  const s = await state(page);
+  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.72, 0);   // eigener Videobereich (meta.frac)
+  expect(s.frame).toBe(0);
+  await page.evaluate(() => window.chessApp.battleContinue());
+  // zwei Videos aneinandergehängt (Vereisen, Zerfallen): 187 Bilder
+  await page.waitForFunction(() => window.chessApp.battleState().frame >= 150, null, { timeout: 30_000 });
+  await page.screenshot({ path: `${SHOTS}/kampf_dame_eis.png` });
+  await step('videoEnde');
+  await page.evaluate(() => window.chessApp.battleContinue());
+  await step('sieger');
+  // meta.winner 'ecke': die Dame steht nach dem Video noch in ihrer Ecke (vorn links), nicht in der Feldmitte
+  const centre = await page.evaluate(() => window.chessApp.squarePos('e5'));
+  const w = (await state(page)).winner;
+  expect(Math.hypot(w[0] - centre[0], w[2] - centre[2])).toBeGreaterThan(0.3);
+  await page.evaluate(() => window.chessApp.battleContinue());
+  await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length === 1, null,
+    { timeout: 60_000 });
+  const w2 = (await state(page)).winner;
+  expect(Math.hypot(w2[0] - centre[0], w2[2] - centre[2])).toBeLessThan(0.02);
+  expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Qxe5']);
+  expect(await page.evaluate(() => window.chessApp.pieceAt('e5'))).toBe('wq');
+  expect(errors).toEqual([]);
+});
+
 test('Ritter: Damen schlagen Damen, beide Farben (Dxe5 Dxe5, beide Seiten)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await captures(page, '6k1/8/8/q3q3/8/8/8/4QK2 w - - 0 1',

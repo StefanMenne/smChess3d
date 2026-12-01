@@ -129,7 +129,8 @@ const PIECE_SET_LOOK = {
     // Kombi-Videos (Angreifer und Opfer in einem Video, echter Kontakt; das Opfer liegt am Ende tot in seiner Ecke und
     // verschwindet mit dem Ausblenden, meta.fadeOut)
     battles: { 'wp-bp': 'assets/sets/ritter/kampf/kombi/bauer_weiss-bauer_schwarz',
-      'bp-wp': 'assets/sets/ritter/kampf/kombi/bauer_schwarz-bauer_weiss' } },
+      'bp-wp': 'assets/sets/ritter/kampf/kombi/bauer_schwarz-bauer_weiss',
+      'wq-br': 'assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
@@ -1128,6 +1129,7 @@ async function playBattle(battleP, mover, victim, move, stale) {
   const path = movePath(move.piece, mover.group.position.clone(), centre, mover.fig.model);
   path[path.length - 1] = mine;
   battlePhase = 'anlauf';
+  battleWinner = mover;
   const view = { ...battleView(move.to), shift: 0, scale: BATTLE.shrink };
   const [battle] = await Promise.all([
     battleP,
@@ -1149,13 +1151,15 @@ async function playBattle(battleP, mover, victim, move, stale) {
   const fadeIn = battle.meta.xfadeIn ?? 0;
   battleQuad.material.opacity = fadeIn ? 0 : 1;
   let replaced = false;
+  const stays = battle.meta.winner === 'ecke';
   const replace = () => {
     if (replaced) return;
     replaced = true;
     mover.group.visible = false;
     victim.group.visible = false;
     removePiece(victim);
-    mover.group.position.copy(centre);
+    // meta.winner 'ecke': der Sieger bleibt im Video in seiner Ecke stehen (geht erst danach in die Mitte)
+    mover.group.position.copy(stays ? mine : centre);
   };
   if (!fadeIn) replace();
   await playFrames(battle, battle.meta.fps ?? BATTLE.fps, stale, async () => {
@@ -1165,8 +1169,8 @@ async function playBattle(battleP, mover, victim, move, stale) {
   battleQuad.material.opacity = 1;
   replace();   // abgebrochen
   if (stale()) return;
-  // Der Sieger steht wie im letzten Bild in der Mitte und schaut zur Ecke des Opfers; das Video blendet über ihm aus.
-  // Mit der Rückfahrt der Kamera dreht er sich in seine Grundrichtung
+  // Der Sieger steht wie im letzten Bild in der Mitte (bzw. in seiner Ecke) und schaut zur Ecke des Opfers; das Video
+  // blendet über ihm aus. Mit der Rückfahrt der Kamera dreht er sich in seine Grundrichtung
   mover.fig.root.rotation.y = mover.fig.homeFacing;
   mover.group.visible = true;
   // Kombi-Video mit liegendem Opfer im letzten Bild: länger ausblenden (meta.fadeOut s), damit es sanft verschwindet
@@ -1174,13 +1178,19 @@ async function playBattle(battleP, mover, victim, move, stale) {
   hideBattle();
   battleQuad.material.opacity = 1;
   await checkpoint('sieger');
+  if (stays && !stale()) {
+    battlePhase = 'mitte';
+    await mover.fig.walkPath([centre]);
+    if (stale()) return;
+  }
   mover.fig.homeFacing = BASE_YAW[mover.color];
   battlePhase = 'zurueck';
   await cameraMove(homeView(), BATTLE.zoom);
   battleShift = null;
   battlePhase = null;
 }
-let battlePhase = null;   // Test: 'anlauf', 'bereit', 'video', 'videoEnde', 'sieger', 'zurueck'
+let battleWinner = null;   // Test: Figur des Angreifers im laufenden bzw. letzten Kampf
+let battlePhase = null;   // Test: 'anlauf', 'bereit', 'video', 'videoEnde', 'sieger', 'mitte', 'zurueck'
 
 // Studio für die Videovorlagen: Szene ohne Brett vor einfarbigem Hintergrund, Kampfkamera (quadratischer Ausschnitt wie
 // das Video im Spiel). Liefert Kamera, Feldmitte, Ecken und show(code, pos, yaw) zum Aufstellen einer Figur.
@@ -1873,6 +1883,7 @@ window.chessApp = {
   // Test/Doku: bestimmtes Bild der laufenden Kampfszene zeigen (während sie am Haltepunkt 'video' wartet)
   battleDrawFrame: (i) => currentBattle && drawFrame(currentBattle, Math.min(i, currentBattle.count - 1)),
   battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
+    winner: battleWinner?.group.position.toArray(),
     camera: camera.position.toArray(),
     opacity: battleQuad.material.opacity,
     live: livePieces.size,   // Figuren in der Szene (das Opfer verschwindet erst nach der Überblendung)
