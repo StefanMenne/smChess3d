@@ -1,5 +1,6 @@
 // Start- und Endbild einer Kampfszene aus der Kampfkamera vor Grün rendern (Vorlagen für generate_video):
 //   node tools/ritter/kampf_studio.mjs <ziel-ordner> [angreifer=wp] [opfer=bp] [groesse=1024] [frac] [up]
+// FACING=home: Endbild mit Blick in die Grundrichtung statt zur Ecke des Opfers
 // frac, up: eigener Videobereich (Anteil der Bildhöhe, Versatz nach oben) statt BATTLE.frac/up, z. B. enger für
 //    Kombi-Videos; wird in <ziel>/region.json vermerkt und muss mit FRAC=… UP=… an kampf_frames.sh
 // -> <ziel>/start.png (beide Figuren in ihren Ecken), <ziel>/angreifer.png und <ziel>/opfer.png (je allein in seiner
@@ -23,7 +24,7 @@ try {
     await page.goto(`http://127.0.0.1:${PORT}/?figurensatz=ritter&brett=schnitz`);
     await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
     const url = await page.evaluate((o) => window.chessApp.battleStudio(o),
-      { attacker, victim, phase: phase === 'ende' ? 'end' : phase, size: Number(size), ...region });
+      { attacker, victim, phase: phase === 'ende' ? 'end' : phase, size: Number(size), ...region, facing: process.env.FACING });
     writeFileSync(`${dir}/${phase}.png`, Buffer.from(url.split(',')[1], 'base64'));
     console.log('geschrieben', `${dir}/${phase}.png`);
   }

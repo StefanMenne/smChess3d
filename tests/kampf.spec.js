@@ -232,7 +232,7 @@ test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (beide Seiten)
   expect(errors).toEqual([]);
 });
 
-test('Ritter: blaue Dame vereist roten Turm, bleibt in ihrer Ecke und geht danach in die Mitte (Dxe5)', async ({ page }) => {
+test('Ritter: blaue Dame vereist roten Turm in 5 Segmenten, Video endet mit der Dame in der Mitte (Dxe5)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -250,27 +250,30 @@ test('Ritter: blaue Dame vereist roten Turm, bleibt in ihrer Ecke und geht danac
     await page.waitForTimeout(300);
   };
   await step('bereit');
+  // beide Kämpfer stehen fertig gedreht einander zugewandt (wie im Startbild des Videos)
+  const [a, v] = (await state(page)).fighters;
+  expect(Math.abs(Math.sin((a.yaw - v.yaw) / 2))).toBeCloseTo(1, 3);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video');
   const s = await state(page);
   expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.72, 0);   // eigener Videobereich (meta.frac)
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
-  // zwei Videos aneinandergehängt (Vereisen, Zerfallen): 187 Bilder
-  await page.waitForFunction(() => window.chessApp.battleState().frame >= 150, null, { timeout: 30_000 });
+  // 5 aneinandergehängte Segmente: 281 Bilder
+  await page.waitForFunction(() => window.chessApp.battleState().frame >= 200, null, { timeout: 30_000 });
   await page.screenshot({ path: `${SHOTS}/kampf_dame_eis.png` });
   await step('videoEnde');
+  expect((await state(page)).frame).toBe(280);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger');
-  // meta.winner 'ecke': die Dame steht nach dem Video noch in ihrer Ecke (vorn links), nicht in der Feldmitte
+  // meta.winner 'vorn': die Dame steht in der Feldmitte und schaut schon in ihre Grundrichtung (Weiß: π)
   const centre = await page.evaluate(() => window.chessApp.squarePos('e5'));
-  const w = (await state(page)).winner;
-  expect(Math.hypot(w[0] - centre[0], w[2] - centre[2])).toBeGreaterThan(0.3);
+  const w = (await state(page)).fighters[0];
+  expect(Math.hypot(w.pos[0] - centre[0], w.pos[2] - centre[2])).toBeLessThan(0.01);
+  expect(Math.cos(w.yaw - Math.PI)).toBeCloseTo(1, 4);
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length === 1, null,
     { timeout: 60_000 });
-  const w2 = (await state(page)).winner;
-  expect(Math.hypot(w2[0] - centre[0], w2[2] - centre[2])).toBeLessThan(0.02);
   expect(await page.evaluate(() => window.chessApp.history())).toEqual(['Qxe5']);
   expect(await page.evaluate(() => window.chessApp.pieceAt('e5'))).toBe('wq');
   expect(errors).toEqual([]);

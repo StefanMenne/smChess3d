@@ -1175,6 +1175,8 @@ async function playBattle(battleP, mover, victim, move, stale) {
   if (stale()) return;
   // Der Sieger steht wie im letzten Bild in der Mitte (bzw. in seiner Ecke) und schaut zur Ecke des Opfers; das Video
   // blendet über ihm aus. Mit der Rückfahrt der Kamera dreht er sich in seine Grundrichtung
+  // meta.winner 'vorn': das Video endet mit dem Sieger in der Mitte, Blick in seine Grundrichtung (= 3D danach)
+  if (battle.meta.winner === 'vorn') mover.fig.homeFacing = BASE_YAW[mover.color];
   mover.fig.root.rotation.y = mover.fig.homeFacing;
   mover.group.visible = true;
   // Kombi-Video mit liegendem Opfer im letzten Bild: länger ausblenden (meta.fadeOut s), damit es sanft verschwindet
@@ -1240,13 +1242,15 @@ function studioSetup(size, background, region = battleRegion()) {
 // Figur in ihrer Ecke (Vorlagen für getrennte Angriffs- und Sterbevideos); 'end': der Angreifer allein in der Mitte,
 // Blick zur Ecke des Opfers. Liefert ein PNG als data-URL. Danach Seite neu laden.
 // frac, up: eigener Videobereich (wie später in meta.json), sonst der gemeinsame aus BATTLE
-function battleStudio({ attacker = 'wp', victim = 'bp', phase = 'start', size = 1024, background = 0x00ff00, frac, up } = {}) {
+function battleStudio({ attacker = 'wp', victim = 'bp', phase = 'start', size = 1024, background = 0x00ff00, frac, up,
+    facing } = {}) {
   const { cam, centre, corner, show } = studioSetup(size, background, battleRegion({ frac, up }));
   const a = corner[attacker[0]];
   const v = corner[victim[0]];
   if (phase === 'start' || phase === 'angreifer') show(attacker, a, yawTowards(a, v));
   if (phase === 'start' || phase === 'opfer') show(victim, v, yawTowards(v, a));
-  if (phase === 'end') show(attacker, centre, yawTowards(a, v));
+  // facing 'home': Sieger in der Mitte mit Blick in seine Grundrichtung (Endbild = 3D-Figur nach dem Kampf)
+  if (phase === 'end') show(attacker, centre, facing === 'home' ? BASE_YAW[attacker[0]] : yawTowards(a, v));
   renderer.render(scene, cam);
   return renderer.domElement.toDataURL('image/png');
 }

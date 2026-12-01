@@ -29,8 +29,17 @@ mkdir -p "$OUT"
 rm -f "$OUT"/*.webp
 i=0
 for f in "${PNGS[@]}"; do ln -s "$f" "$TMP/in_$(printf %04d $i).png"; i=$((i+1)); done
-ffmpeg -loglevel error -i "$TMP/in_%04d.png" \
-  -vf "format=rgba,chromakey=${KEY:-0x07eb03}:0.13:0.06,despill=type=green:mix=0.6:expand=0.2,scale=${SIZE}:${SIZE}" \
+# Grünsaum (despill) nur an den Rändern entfernen: voll deckende Pixel behalten ihre Originalfarbe (despill auf das ganze
+# Bild nimmt auch Petrol, Hellblau usw. das Grün -> Umhang blauer, Eis lila, Sprung zur 3D-Figur); ein Randband von ~4 px
+# (Maske erodiert, weich) bekommt die Korrektur auch. DESPILL=alle: altes Verhalten
+if [ "${DESPILL:-rand}" = alle ]; then
+  VF="format=rgba,chromakey=${KEY:-0x07eb03}:0.13:0.06,despill=type=green:mix=0.6:expand=0.2,scale=${SIZE}:${SIZE}"
+else
+  VF="format=gbrap,split=2[o][x];[x]chromakey=${KEY:-0x07eb03}:0.13:0.06,despill=type=green:mix=0.6:expand=0.2,split=3[k][ka][km];\
+[km]alphaextract,lut=c0='if(gte(val,250),255,0)',erosion,erosion,erosion,erosion,gblur=sigma=1.5,format=gbrap[m];[ka]alphaextract[a];\
+[k][o][m]maskedmerge,format=gbrap[c];[c][a]alphamerge,format=rgba,scale=${SIZE}:${SIZE}"
+fi
+ffmpeg -loglevel error -i "$TMP/in_%04d.png" -filter_complex "$VF" \
   -c:v libwebp -quality 82 -start_number 0 -f image2 "$OUT/%03d.webp"
 N=$(ls "$OUT"/*.webp | wc -l)
 echo "{ \"frames\": $N, \"fps\": 24, \"size\": $SIZE${HIT:+, \"hit\": $HIT}, \"react\": $FROM${FRAC:+, \"frac\": $FRAC, \"up\": ${UP:-0}} }" > "$OUT/meta.json"
