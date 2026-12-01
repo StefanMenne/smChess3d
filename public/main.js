@@ -1136,14 +1136,16 @@ async function playBattle(battleP, mover, victim, move, stale) {
   // drehen sich die Figuren in der Ecke erst in ihre Grundrichtung und danach schräg zum Gegner
   mover.fig.homeFacing = yawTowards(mine, theirs);
   victim.fig.homeFacing = yawTowards(theirs, mine);
+  // Beide laufen gleichzeitig los (jede dreht sich erst auf der Stelle, läuft, dreht sich in der Ecke zum Gegner);
+  // das Video beginnt erst, wenn beide fertig gedreht stehen (sonst Sprung zum Startbild)
   const [battle] = await Promise.all([
     battleP,
-    mover.fig.walkPath(path),
-    victim.fig.walkPath([theirs]),
+    mover.fig.walkPath(path).then(() => mover.fig.settle()),
+    victim.fig.walkPath([theirs]).then(() => victim.fig.settle()),
     cameraMove(view, Math.max(BATTLE.zoom, mover.fig.travelTime(path))),
   ]);
   if (stale()) return;
-  await wait(350);
+  await wait(200);
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;
@@ -1875,6 +1877,9 @@ window.chessApp = {
   battleStudioRigFrame,
   // Schrittgeräusche: Aufsetzpunkte je Modell (s im Gangzyklus) und gezählte Ereignisse
   walkSteps: () => Object.fromEntries(Object.entries(templates).map(([k, m]) => [k, m.steps])),
+  // natürliches Lauftempo je Figur (Feldbreiten/s aus dem Gangclip) und tatsächliches (Test)
+  walkSpeeds: () => Object.fromEntries([...livePieces].map((p) => [p.color + p.type,
+    { natural: p.fig.naturalSpeed?.(), speed: p.fig.walkSpeed?.() }])),
   walkEvents: () => ({ ...walkEvents }),
   walkRolling: () => [...livePieces].filter((p) => p.roll).length,
   battleStepping: (on) => { battleStepping = on; },

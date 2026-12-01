@@ -5,8 +5,18 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const loader = new GLTFLoader();
 const FADE = 0.3;   // s Überblendung zwischen Animationen
-const MAX_WALK_TIME = 3;   // s: längere Wege (Dame, Läufer über das ganze Brett) mit schnelleren Schritten
-const TURN_SPEED = 14;   // rad/s beim Drehen in Laufrichtung (halbe Drehung in gut 0,2 s)
+// Lauftempo: konstant, unabhängig von der Weglänge (lange Wege dauern länger). Figuren mit langsamerem Gang laufen
+// so schnell, ihr Gangclip wird im selben Verhältnis schneller abgespielt (die Füße bleiben am Boden)
+const WALK_SPEED = 1.6;   // Feldbreiten/s mindestens
+// Drehen: konstante Drehgeschwindigkeit, die Dauer ergibt sich aus dem Winkel (45° bei 30 Bildern/s in gut 5 Bildern).
+// Größere Richtungswechsel dreht die Figur zuerst auf der Stelle und läuft erst danach los (kein Seitwärtslaufen)
+const TURN_SPEED = 4.5;   // rad/s
+const TURN_IN_PLACE = 0.2;   // rad: ab diesem Winkel erst auf der Stelle drehen, kleinere Abweichungen im Laufen
+
+/** Kleinster Winkel von b nach a (rad, -π..π). */
+function angleDiff(a, b) {
+  return ((a - b + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+}
 
 /** Lädt ein Modell einmal; Figuren daraus teilen sich Geometrie und Textur. */
 export async function loadModel(url) {
@@ -132,6 +142,7 @@ export class ModelFigure {
     // Ereignisse für Geräusche, abgeholt mit takeEvents(): 'start' und 'end' eines Weges, 'step' beim Aufsetzen
     this.events = [];
     this.gaitTime = null;
+    this.settlers = [];   // warten auf settle(): Weg zu Ende und in Grundrichtung gedreht
     this.play('Idle', { randomStart: true });
   }
 
@@ -156,6 +167,11 @@ export class ModelFigure {
     return this.walkPath([target]);
   }
 
+  /** Natürliches Lauftempo in Feldbreiten/s: aus der Schrittlänge des Walk-Clips, oder fest (Tiere laufen auf der Stelle). */
+  naturalSpeed() {
+    return this.model.walkSpeed ?? this.model.stride * this.scale / this.model.cycle;
+  }
+
   /** Abschnitte des Weges ab der aktuellen Position, je mit Dauer (Hüpfen: ein Abschnitt aus ganzen Sprüngen). */
   segments(points) {
     const pts = [this.root.position.clone(), ...points.map((p) => p.clone())];
@@ -166,23 +182,40 @@ export class ModelFigure {
       const hops = Math.max(1, Math.round(from.distanceTo(to) * hop.perSquare));
       return { segs: [{ from, to, duration: hops * hop.time }], hops };
     }
-    // Feldbreiten pro Sekunde: aus der Schrittlänge des Walk-Clips, oder fest vorgegeben (Tierfiguren laufen auf der Stelle)
-    const speed = this.model.walkSpeed ?? this.model.stride * this.scale / this.model.cycle;
+    const natural = this.naturalSpeed();
+    const speed = this.walkSpeed();
     const segs = [];
     for (let i = 1; i < pts.length; i++) {
       const len = pts[i - 1].distanceTo(pts[i]);
       if (len > 1e-6) segs.push({ from: pts[i - 1], to: pts[i], duration: len / speed });
     }
-    // Zu lange Wege: Gang im selben Verhältnis schneller abspielen, die Füße bleiben am Boden
-    const total = segs.reduce((t, s) => t + s.duration, 0);
-    const pace = Math.max(1, total / MAX_WALK_TIME);
-    for (const s of segs) s.duration /= pace;
-    return { segs, hops: 0, pace };
+    return { segs, hops: 0, pace: speed / natural };
   }
 
-  /** Dauer des Weges in Sekunden (für das Timing beim Schlagen). */
+  /** Tatsächliches Lauftempo in Feldbreiten/s (konstant, mindestens WALK_SPEED). */
+  walkSpeed() {
+    return Math.max(WALK_SPEED, this.naturalSpeed());
+  }
+
+  /** Blickrichtung (Gier) entlang eines Wegabschnitts. */
+  static segYaw(seg) {
+    return Math.atan2(seg.to.x - seg.from.x, seg.to.z - seg.from.z);
+  }
+
+  /** Dauer des Weges in Sekunden samt Drehungen auf der Stelle (für das Timing beim Schlagen). */
   travelTime(points) {
-    return this.segments(points).segs.reduce((t, s) => t + s.duration, 0);
+    const { segs } = this.segments(points);
+    let yaw = this.root.rotation.y;
+    let t = 0;
+    for (const s of segs) {
+      if (!this.model.rigid) {
+        const d = Math.abs(angleDiff(ModelFigure.segYaw(s), yaw));
+        if (d > TURN_IN_PLACE) t += d / TURN_SPEED;
+        yaw = ModelFigure.segYaw(s);
+      }
+      t += s.duration;
+    }
+    return t;
   }
 
   /** Läuft die Punkte nacheinander ab; dreht sich unterwegs weich in Laufrichtung und am Ende zurück. */
@@ -190,18 +223,37 @@ export class ModelFigure {
     return new Promise((done) => {
       const { segs, hops, pace } = this.segments(points);
       if (!segs.length) { done(); return; }
-      this.walk = { segs, i: 0, t: 0, hops, done };
+      this.walk = { segs, i: 0, t: 0, hops, pace, done, turning: false };
       this.events.push('start');
       this.gaitTime = null;
       this.hopPhase = null;
-      if (hops) {
-        // Hüpfen: ganze Sprünge, der Clip wird auf die Sprungdauer gestreckt und beginnt mit dem ersten Absprung
-        this.play('walk', { speed: this.model.cycle / this.model.hop.time, fade: 0.05 });   // kurz überblenden, sonst fehlt der erste Sprung
-      } else {
-        this.play('walk');
-        if (this.actions[this.anim]) this.actions[this.anim].timeScale = pace;
-      }
+      this.beginSegment();
     });
+  }
+
+  // Wegabschnitt beginnen: weicht die Laufrichtung deutlich ab, erst auf der Stelle drehen (im Stand), sonst gehen
+  beginSegment() {
+    const w = this.walk;
+    const d = Math.abs(angleDiff(ModelFigure.segYaw(w.segs[w.i]), this.root.rotation.y));
+    w.turning = !this.model.rigid && d > TURN_IN_PLACE;
+    if (w.turning) this.play('idle', { fade: 0.15 });
+    else this.startGait();
+  }
+
+  startGait() {
+    const w = this.walk;
+    if (w.hops) {
+      // Hüpfen: ganze Sprünge, der Clip wird auf die Sprungdauer gestreckt und beginnt mit dem ersten Absprung
+      this.play('walk', { speed: this.model.cycle / this.model.hop.time, fade: 0.05 });   // kurz überblenden, sonst fehlt der erste Sprung
+    } else {
+      this.play('walk', { fade: 0.15 });
+      if (this.actions[this.anim]) this.actions[this.anim].timeScale = w.pace;
+    }
+  }
+
+  /** Erfüllt sich, sobald die Figur steht und fertig in ihre Grundrichtung (homeFacing) gedreht ist. */
+  settle() {
+    return new Promise((resolve) => this.settlers.push(resolve));
   }
 
   /** Seit dem letzten Aufruf angefallene Ereignisse ('start', 'step', 'end'). */
@@ -242,14 +294,21 @@ export class ModelFigure {
     // Blickrichtung: unterwegs in Laufrichtung, sonst die Grundrichtung; weich nachgeführt. Starre Figuren
     // (gedrechselt) drehen sich nie, sie gleiten in Grundrichtung (Drehen sieht bei Turm und Co. seltsam aus)
     let yaw = this.homeFacing;
-    if (w && !this.model.rigid) {
-      const s = w.segs[w.i];
-      yaw = Math.atan2(s.to.x - s.from.x, s.to.z - s.from.z);
-    }
-    const diff = ((yaw - this.root.rotation.y + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    if (w && !this.model.rigid) yaw = ModelFigure.segYaw(w.segs[w.i]);
+    const diff = angleDiff(yaw, this.root.rotation.y);
     const step = TURN_SPEED * dt;
     this.root.rotation.y += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
-    if (!w) return;
+    if (!w) {
+      if (this.settlers.length && Math.abs(diff) <= step) this.settlers.splice(0).forEach((r) => r());
+      return;
+    }
+    if (w.turning) {
+      // erst weiter, wenn die Drehung auf der Stelle fertig ist
+      if (Math.abs(diff) > step) return;
+      w.turning = false;
+      this.startGait();
+      return;
+    }
     w.t += dt;
     const seg = w.segs[w.i];
     let k = Math.min(w.t / seg.duration, 1);
@@ -266,8 +325,10 @@ export class ModelFigure {
     if (this.model.rigid) this.rigidMotion(w, seg, k);
     if (k < 1) return;
     if (w.i < w.segs.length - 1) {
-      w.t -= seg.duration;
+      const over = w.t - seg.duration;
       w.i++;
+      this.beginSegment();
+      w.t = w.turning ? 0 : over;   // ohne Drehung nahtlos weiter
       return;
     }
     this.walk = null;

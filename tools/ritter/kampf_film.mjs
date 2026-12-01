@@ -1,9 +1,9 @@
-// Kampfszene im Spiel als Film für die README aufnehmen, Bild für Bild mit gesteuerter Uhr (page.clock: 30 Schritte
-// je Spielsekunde, nach jedem ein Screenshot des Spielbilds; Echtzeit-Mitschnitt schafft headless nur wenige Bilder/s):
+// Kampfszene im Spiel als Film für die README aufnehmen, Bild für Bild mit gesteuerter Uhr (page.clock: Schritte von
+// 32 ms, nach jedem ein Screenshot des Spielbilds; Echtzeit-Mitschnitt schafft headless nur wenige Bilder/s):
 //   node tools/ritter/kampf_film.mjs <ziel-ordner> <fen> <von> <nach> <kampf-ordner>
 // z. B. node tools/ritter/kampf_film.mjs /tmp/film '5rk1/pp1b1ppp/2n5/4r3/8/3B1N2/PQ3PPP/5RK1 w - - 0 1' b2 e5 \
 //         public/assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz
-// -> <ziel>/bilder/00000.jpg … (30 fps), <ziel>/info.json (Beginn des Kampfvideos in s, Ton). Den Film setzt
+// -> <ziel>/bilder/00000.jpg … (31,25 fps), <ziel>/info.json (Beginn des Kampfvideos in s, Ton). Den Film setzt
 //    tools/ritter/kampf_film.sh daraus zusammen. Beide Seiten zieht das Skript selbst (kein Computerzug).
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -28,10 +28,13 @@ try {
   const scene = await page.evaluate(() => window.chessApp.battleState().scene);
   const clip = { x: scene.left, y: scene.top, width: scene.width, height: scene.height };
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  const FPS = 30;
+  // page.clock löst requestAnimationFrame alle 16 ms aus: Schritte von genau 2 Takten (32 ms = 31,25 Bilder/s), sonst
+  // fallen mal 2, mal 3 Spielbilder in ein Filmbild und Bewegungen ruckeln
+  const STEP = 32;
+  const FPS = 1000 / STEP;
   let n = 0;
   const shot = async () => {
-    await page.clock.runFor(1000 / FPS);
+    await page.clock.runFor(STEP);
     await page.screenshot({ path: `${dir}/bilder/${String(n).padStart(5, '0')}.jpg`, clip, type: 'jpeg', quality: 92 });
     n++;
   };

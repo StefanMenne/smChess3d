@@ -50,8 +50,8 @@ test('Ritter: Bauern, Läufer, Damen, Könige, Türme und Springer beider Farben
   await page.screenshot({ path: `${SHOTS}/ritter_1_start.png` });
   await clickSquare(page, 'e2');
   await clickSquare(page, 'e4');
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.chessApp.anim('e4'))).toBe('WalkInPlace');
+  // läuft (vorher dreht sich die Figur ggf. erst auf der Stelle; direkt nach newGame sind die ersten Bilder langsam)
+  await page.waitForFunction((sq) => window.chessApp.anim(sq) === 'WalkInPlace', 'e4', { timeout: 5_000 });
   await page.screenshot({ path: `${SHOTS}/ritter_3_laufen.png` });
   await waitIdle(page, 2);
   expect(await page.evaluate(() => window.chessApp.anim('e4'))).toBe('Idle');
@@ -60,8 +60,8 @@ test('Ritter: Bauern, Läufer, Damen, Könige, Türme und Springer beider Farben
   await page.evaluate(() => window.chessApp.newGame('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2'));
   await clickSquare(page, 'f1');
   await clickSquare(page, 'c4');
-  await page.waitForTimeout(500);
-  expect(await page.evaluate(() => window.chessApp.anim('c4'))).toBe('WalkInPlace');
+  // läuft (vorher dreht sich die Figur ggf. erst auf der Stelle; direkt nach newGame sind die ersten Bilder langsam)
+  await page.waitForFunction((sq) => window.chessApp.anim(sq) === 'WalkInPlace', 'c4', { timeout: 5_000 });
   await page.screenshot({ path: `${SHOTS}/ritter_5_laeufer.png` });
   await waitIdle(page, 2);
   expect(await page.evaluate(() => window.chessApp.pieceAt('c4'))).toBe('wb');
@@ -69,8 +69,8 @@ test('Ritter: Bauern, Läufer, Damen, Könige, Türme und Springer beider Farben
   await page.evaluate(() => window.chessApp.newGame());
   await clickSquare(page, 'g1');
   await clickSquare(page, 'f3');
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.chessApp.anim('f3'))).toBe('WalkInPlace');
+  // läuft (vorher dreht sich die Figur ggf. erst auf der Stelle; direkt nach newGame sind die ersten Bilder langsam)
+  await page.waitForFunction((sq) => window.chessApp.anim(sq) === 'WalkInPlace', 'f3', { timeout: 5_000 });
   await waitIdle(page, 2);
   expect(await page.evaluate(() => window.chessApp.pieceAt('f3'))).toBe('wn');
   // weißer Turm: Bauer a2 weg, Turm rollt a1-a3
@@ -124,8 +124,8 @@ test('Schnitzfiguren: gehen mit WalkInPlace, Springer läuft um die Ecke, Schlag
   const errors = await open(page, '?figurensatz=schnitz&brett=schnitz');
   await clickSquare(page, 'e2');
   await clickSquare(page, 'e4');
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => window.chessApp.anim('e4'))).toBe('WalkInPlace');
+  // läuft (vorher dreht sich die Figur ggf. erst auf der Stelle; direkt nach newGame sind die ersten Bilder langsam)
+  await page.waitForFunction((sq) => window.chessApp.anim(sq) === 'WalkInPlace', 'e4', { timeout: 5_000 });
   await page.screenshot({ path: `${SHOTS}/schnitz_2_laufen.png` });
   await waitIdle(page, 2);
   expect(await page.evaluate(() => window.chessApp.anim('e4'))).toBe('Idle');
@@ -141,8 +141,8 @@ test('Schnitzfiguren: gehen mit WalkInPlace, Springer läuft um die Ecke, Schlag
   await page.getByTestId('new-game').click();
   await clickSquare(page, 'g1');
   await clickSquare(page, 'f3');
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => window.chessApp.anim('f3'))).toBe('WalkInPlace');
+  // läuft (vorher dreht sich die Figur ggf. erst auf der Stelle; direkt nach newGame sind die ersten Bilder langsam)
+  await page.waitForFunction((sq) => window.chessApp.anim(sq) === 'WalkInPlace', 'f3', { timeout: 5_000 });
   await waitIdle(page, 2);
   expect(await page.evaluate(() => window.chessApp.pieceAt('f3'))).toBe('wn');
   expect(errors).toEqual([]);

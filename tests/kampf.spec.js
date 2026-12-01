@@ -84,7 +84,7 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kombi-Kampfvideo (exd5
   expect(await page.evaluate(() => window.chessApp.pieceAt('d5'))).toMatch(/^(wp|b.)$/);   // Schwarz darf zurückschlagen
   const back = await page.evaluate(() => window.chessApp.squareToScreen('d5'));
   expect(Math.abs(back.x - home.x) + Math.abs(back.y - home.y)).toBeLessThan(1);
-  expect((await hoehe()) / h0).toBeCloseTo(1, 2);   // danach wieder volle Größe (Idle atmet etwas)
+  expect(Math.abs((await hoehe()) / h0 - 1)).toBeLessThan(0.02);   // danach wieder volle Größe (Idle atmet etwas, ±1 %)
   await page.screenshot({ path: `${SHOTS}/kampf_7_zurueck.png` });
   expect(errors).toEqual([]);
 });
