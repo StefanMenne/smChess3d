@@ -1,7 +1,7 @@
 // Kampfszene im Spiel als Film für die README aufnehmen, Bild für Bild mit gesteuerter Uhr (page.clock: Schritte von
 // 32 ms, nach jedem ein Screenshot des Spielbilds; Echtzeit-Mitschnitt schafft headless nur wenige Bilder/s):
 //   node tools/ritter/kampf_film.mjs <ziel-ordner> <fen> <von> <nach> <kampf-ordner>
-// z. B. node tools/ritter/kampf_film.mjs /tmp/film '5rk1/pp1b1ppp/2n5/4r3/8/3B1N2/PQ3PPP/5RK1 w - - 0 1' b2 e5 \
+// z. B. node tools/ritter/kampf_film.mjs /tmp/film '5rk1/pp1b1ppp/2n5/4r3/8/2QB1N2/P4PPP/5RK1 w - - 0 1' c3 e5 \
 //         public/assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz
 // -> <ziel>/bilder/00000.jpg … (31,25 fps), <ziel>/info.json (Beginn des Kampfvideos in s, Ton). Den Film setzt
 //    tools/ritter/kampf_film.sh daraus zusammen. Beide Seiten zieht das Skript selbst (kein Computerzug).
