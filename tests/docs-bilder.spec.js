@@ -70,32 +70,3 @@ test('Ritter im Spiel', async ({ page }) => {
   await midgame(page);
   await page.screenshot({ path: `${RAW}/ritter.png` });
 });
-
-test('Ritter Kampfszene', async ({ page }) => {
-  test.setTimeout(1_200_000);   // doppelte Auflösung ohne GPU: wenige Bilder/s, der Anlauf dauert Minuten
-  await open(page, '?figurensatz=ritter&brett=schnitz');
-  await page.evaluate(() => window.chessApp.bothSides(true));
-  await page.evaluate(() => window.chessApp.newGame('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'));
-  await hidePanel(page);
-  await page.waitForTimeout(1500);
-  await page.evaluate(() => window.chessApp.battleStepping(true));
-  for (const sq of ['e4', 'd5']) {
-    const p = await page.evaluate((s) => {
-      for (const h of [0.3, 0.6, 0, 0.9]) {
-        const q = window.chessApp.squareToScreen(s, h);
-        if (window.chessApp.squareAtScreen(q.x, q.y) === s) return q;
-      }
-      return window.chessApp.squareToScreen(s);
-    }, sq);
-    await page.mouse.click(p.x, p.y);
-  }
-  // Video am ersten Bild anhalten (Haltepunkt), dann Bild 44 zeigen: bei doppelter Auflösung ohne GPU sind es nur
-  // wenige Bilder/s, das in Echtzeit laufende Video spränge sonst über das gewünschte Bild hinweg
-  await page.waitForFunction(() => window.chessApp.battleState().phase === 'bereit', null, { timeout: 1_000_000 });
-  await page.evaluate(() => window.chessApp.battleContinue());
-  await page.waitForFunction(() => window.chessApp.battleState().phase === 'video', null, { timeout: 120_000 });
-  await page.evaluate(() => window.chessApp.battleDrawFrame(44));
-  await page.waitForTimeout(5000);
-  await page.screenshot({ path: `${RAW}/ritter_kampf.png` });
-  await page.evaluate(() => { window.chessApp.battleStepping(false); window.chessApp.battleContinue(); });
-});

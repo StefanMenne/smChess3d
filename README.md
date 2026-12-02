@@ -11,8 +11,6 @@ ist per Agent Coding mit Claude Code entstanden, die Figuren mit lokal betrieben
 
 ![Ritter-Satz: blaue Ritter gegen rote, Partie im Mittelspiel](docs/ritter.jpg)
 
-![Kampfszene der Ritter: ein Bauer schlägt einen Bauern](docs/ritter_kampf.jpg)
-
 ![Kampfszene der Ritter: die blaue Dame vereist den roten Belagerungsturm, der Eisturm zerfällt](docs/ritter_dame_turm.webp)
 
 [Kampfszene Dame gegen Turm als Video mit Ton](docs/ritter_dame_turm.mp4)
