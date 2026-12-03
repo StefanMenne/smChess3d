@@ -13,7 +13,7 @@ FIGS=("$@")
 for n in "${FIGS[@]}"; do
   case $n in
     dame*)    OPT="--stride 0.6 --frames 24" ;;   # Trippelschritte unter dem langen Kleid (wie bisher)
-    laeufer*) OPT="--stride 1.4" ;;               # Bischofsgewand: kürzere Schritte
+    laeufer*) OPT="--stride 0.9 --frames 24" ;;   # neue Läufer (3.12.): Füße unter dem langen Gewand, sonst zieht der Saum mit
     *)        OPT="" ;;
   esac
   blender -b --python tools/anim_figur.py -- "$M/$n.glb" "$TMP/$n.anim.glb" $OPT 2>&1 | grep -E "Beinlänge|Kniebeugung|Hüftweg|stride|Error|Traceback"

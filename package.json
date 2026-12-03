@@ -7,7 +7,12 @@
   "scripts": {
     "start": "node start.js",
     "serve": "node server.js",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:schnitz": "playwright test --grep Schnitz",
+    "test:ritter": "playwright test --grep Ritter:",
+    "test:staunton": "playwright test --grep Staunton",
+    "test:tiere": "playwright test --grep Tierfiguren",
+    "test:spiel": "playwright test chess.spec.js"
   },
   "author": "Stefan Menne",
   "license": "UNLICENSED",
