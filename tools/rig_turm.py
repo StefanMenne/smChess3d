@@ -4,7 +4,8 @@
 
 --wheel-x: |x| ab dem die Räder beginnen (innen davon liegt der Wagenkasten); --wheel-x-each: eigene Grenze je Rad,
 wenn ein Rad im Modell weiter innen sitzt als die anderen (F = vorn, B = hinten, L = +x, R = -x); --wheel-x bleibt
-dann die Grenze zum Finden von Achsen und Radgröße (nur sicher äußere Radteile).
+dann die Grenze zum Finden von Achsen und Radgröße (nur sicher äußere Radteile). --keep-front 1: das Modell nicht
+umdrehen, auch wenn der Wagen hinten weiter übersteht (Türme ohne Deichsel, die Tür zeigt schon nach -Y).
 
 Input: glb_post output (bottom at z=0, front = -Y, the drawbar points to the front). The wheels are found as the
 vertices outside the chassis (|x| > WHEEL_X) below the wheel top; they are split into four by side and axle.
@@ -58,7 +59,7 @@ for name, sel in (("F", wy < y_mid), ("B", wy >= y_mid)):
 # drawbar side = front: the cart must look to -Y. If the drawbar sticks out at +Y, turn the model round.
 lowc = co[co[:, 2] < 0.3 * H]
 centre_y = 0.5 * (axles["F"][0] + axles["B"][0])
-if lowc[:, 1].max() - centre_y > centre_y - lowc[:, 1].min():
+if "--keep-front" not in argv and lowc[:, 1].max() - centre_y > centre_y - lowc[:, 1].min():
     for v in mesh.data.vertices:
         v.co.x, v.co.y = -v.co.x, -v.co.y
     co = np.array([v.co[:] for v in mesh.data.vertices])
