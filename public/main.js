@@ -67,6 +67,7 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //   fixedView: während eines Zugs fährt die Kamera in die Startansicht und ist bis zum Ende des Zugs gesperrt
 //              (nötig für die Kampfszenen); dazwischen frei drehbar
 //   battles:   Kampfvideos beim Schlagen, je Paar ein Video (siehe Abschnitt Kampfszenen)
+//   sequences: Kampf aus Segmenten je Figur (Farbe+Art -> Ordner), hat Vorrang, wenn beide Kämpfer welche haben
 //   attacks, deaths: getrennte Angriffs- und Sterbevideos je Figur (Farbe+Art), werden zusammengesetzt; ein Paar in
 //              battles hat Vorrang
 //   offset:    je Modell (Datei ohne .glb) Versatz auf dem Feld als Anteil der Figurenhöhe: back = nach hinten (gegen
@@ -133,9 +134,11 @@ const PIECE_SET_LOOK = {
       .map((c) => [c, battleDir('tod', c)])),
     // Kombi-Videos (Angreifer und Opfer in einem Video, echter Kontakt; das Opfer liegt am Ende tot in seiner Ecke und
     // verschwindet mit dem Ausblenden, meta.fadeOut)
-    battles: { 'wp-bp': 'assets/sets/ritter/kampf/kombi/bauer_weiss-bauer_schwarz',
-      'bp-wp': 'assets/sets/ritter/kampf/kombi/bauer_schwarz-bauer_weiss',
-      'wq-br': 'assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz' } },
+    battles: { 'wq-br': 'assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz' },
+    // Kampf in Sequenzen (Vorrang vor battles, attacks/deaths), wenn beide Kämpfer welche haben: je Figur (Aussehen +
+    // Art) ein Ordner mit den Segmenten bereit, angreifen, verteidigen, zurueck, tod (siehe sequenceBattle)
+    sequences: { wp: 'assets/sets/ritter/kampf/sequenz/bauer_weiss',
+      bp: 'assets/sets/ritter/kampf/sequenz/bauer_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
@@ -779,6 +782,7 @@ const BATTLE = {
   zoom: 1.1,       // s Kamerafahrt hin bzw. zurück
   fps: 24,
   fade: 12,        // Bilder, über die das Opfer am Ende seines Sterbevideos ausgeblendet wird
+  dissolve: 0.8,   // s Ausblenden des Verteidigers am Ende eines Kampfs in Sequenzen (der Angreifer steht still)
   xfade: 0.3,      // s Ausblenden des Videos über dem 3D-Sieger am Ende (kleine Unterschiede fallen nicht auf)
   // Am Anfang wird hart auf das erste Bild geschnitten: es ist genau die Studio-Figur. Ein Video mit nachbearbeitetem
   // Startbild (Kombi-Videos, veredelt) bringt meta.xfadeIn mit: dann blendet sein erstes Bild STEHEND über die
@@ -818,6 +822,7 @@ function battleDirs(mover, victim) {
   const look = PIECE_SET_LOOK[choice.figuren];
   const a = `${mover.look}${mover.type}`;
   const v = `${victim.look}${victim.type}`;
+  if (look.sequences?.[a] && look.sequences?.[v]) return sequenceDirs(look.sequences[a], look.sequences[v]);
   const pair = look.battles?.[`${a}-${v}`];
   return (pair ? [pair] : [look.attacks?.[a], look.deaths?.[v]]).filter(Boolean);
 }
@@ -827,6 +832,7 @@ function battleFor(mover, victim) {
   // Videos nach Aussehen (w = Blau, b = Rot), nicht nach Schachfarbe
   const a = `${mover.look}${mover.type}`;
   const v = `${victim.look}${victim.type}`;
+  if (look.sequences?.[a] && look.sequences?.[v]) return sequenceBattle(look.sequences[a], look.sequences[v], mover);
   const pair = look.battles?.[`${a}-${v}`];
   if (pair) {
     return loadBattle(pair).then(({ frames, meta, sound }) => ({ meta, count: frames.length,
@@ -856,6 +862,47 @@ function battleFor(mover, victim) {
       sounds: [{ buffer: atk.sound, at: wait }, { buffer: die.sound, at: start }],
       draw: (g, i) => order.forEach((d) => d(g, i)) };
   });
+}
+
+// Kampf in Sequenzen: Angreifer und Verteidiger sind getrennte Bildfolgen und laufen parallel, Segment für Segment
+// gleichzeitig (das kürzere hält sein letztes Bild, bis das längere fertig ist):
+//   1. Gehen in die Ecken (3D, wie immer; Blau vorn links, Rot hinten rechts)
+//   2. bereit       / bereit:      vom Studio-Bild (= 3D-Figur in ihrer Ecke) in die Kampfhaltung (HQ-Bild); je Figur
+//                                  ein Video, für Angriff und Verteidigung dasselbe
+//   3. angreifen    / verteidigen: Stoß bzw. getroffen, der Treffer fällt bei beiden auf das Segmentende
+//   4. zurueck      / tod:         der Angreifer geht in die Feldmitte und endet als Studio-Bild (Blick in die
+//                                  Grundrichtung, = 3D danach, meta.winner 'vorn'), der Verteidiger stirbt
+//   5. Auflösen: das letzte Bild des Verteidigers blendet aus (BATTLE.dissolve s), der Angreifer steht still
+// Ab Segment 2 entfällt das erste Bild (= letztes Bild des vorigen Segments)
+const ATTACK_SEQ = ['bereit', 'angreifen', 'zurueck'];
+const DEFEND_SEQ = ['bereit', 'verteidigen', 'tod'];
+const sequenceDirs = (a, v) => [...ATTACK_SEQ.map((s) => `${a}/${s}`), ...DEFEND_SEQ.map((s) => `${v}/${s}`)];
+async function sequenceBattle(a, v, mover) {
+  const segs = await Promise.all(sequenceDirs(a, v).map(loadBattle));
+  const tracks = [[], []];   // Bilder Angreifer, Verteidiger
+  const sounds = [];
+  let n = 0;
+  for (let i = 0; i < ATTACK_SEQ.length; i++) {
+    const pair = [segs[i], segs[ATTACK_SEQ.length + i]];
+    const skip = i ? 1 : 0;
+    const len = Math.max(...pair.map((s) => s.frames.length)) - skip;
+    pair.forEach((seg, r) => {
+      for (let k = 0; k < len; k++) tracks[r].push(seg.frames[Math.min(k + skip, seg.frames.length - 1)]);
+      if (seg.sound) sounds.push({ buffer: seg.sound, at: n - skip });
+    });
+    n += len;
+  }
+  const meta = { ...segs[0].meta, winner: 'vorn' };
+  const fade = Math.round(BATTLE.dissolve * (meta.fps ?? BATTLE.fps));
+  const drawAttacker = (g, i) => g.drawImage(tracks[0][Math.min(i, n - 1)], 0, 0, g.canvas.width, g.canvas.height);
+  const drawVictim = (g, i) => {
+    if (i >= n + fade) return;
+    g.globalAlpha = i < n ? 1 : 1 - (i - n + 1) / fade;
+    g.drawImage(tracks[1][Math.min(i, n - 1)], 0, 0, g.canvas.width, g.canvas.height);
+    g.globalAlpha = 1;
+  };
+  const order = mover.look === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
+  return { meta, count: n + fade, sounds, draw: (g, i) => order.forEach((d) => d(g, i)) };
 }
 
 function loadBattle(dir) {

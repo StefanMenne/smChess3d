@@ -17,7 +17,7 @@ async function clickSquare(page, sq) {
 
 const state = (page) => page.evaluate(() => window.chessApp.battleState());
 
-test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kombi-Kampfvideo (exd5)', async ({ page }) => {
+test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf in Sequenzen (exd5)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -55,25 +55,32 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern mit Kombi-Kampfvideo (exd5
   expect(Math.abs(centre.x - (s.scene.left + s.scene.width / 2))).toBeLessThan(0.5);
   expect(Math.abs(centre.y - (s.scene.top + s.scene.height / 2))).toBeLessThan(0.5);
   expect(Math.abs(s.canvas.left + s.canvas.width / 2 - centre.x)).toBeLessThan(1);
-  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.68, 0);   // Kombi-Video mit eigenem Bereich (meta.frac)
+  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.85, 0);   // gemeinsamer Videobereich (BATTLE.frac)
   expect(await page.evaluate(() => window.chessApp.pieceCount())).toBe(30);   // Angreifer zählt erst nach dem Zug
   expect(s.live).toBe(31);   // harter Schnitt: beide 3D-Kämpfer sofort ersetzt (Angreifer zählt erst nach dem Zug)
   expect(s.opacity).toBe(1);
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
-  // Ton des Kombi-Videos läuft (Schalter „Ton“ in den Einstellungen ist standardmäßig an)
+  // Ton aller sechs Segmente (je drei von Angreifer und Verteidiger) ist eingeplant (Schalter „Ton“ standardmäßig an)
   await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
     && window.chessApp.battleState().frame > 0);
-  expect((await state(page)).sounds).toBe(1);
+  expect((await state(page)).sounds).toBe(6);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 40);
   // nach der Überblendung: Video voll da, beide 3D-Kämpfer ersetzt (Angreifer zählt erst nach dem Zug)
   expect((await state(page)).opacity).toBe(1);
   expect((await state(page)).live).toBe(31);
   await page.screenshot({ path: `${SHOTS}/kampf_4_video_mitte.png` });
   await step('videoEnde', 'kampf_5_video_letztes');
+  // Segmente 49 + 24 + 64 Bilder, dann 19 Bilder Auflösen des Verteidigers
+  expect((await state(page)).frame).toBe(155);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger', 'kampf_6_nachher');
   expect((await state(page)).canvas).toBeNull();
+  // der Angreifer endet im Video in der Feldmitte mit Blick in seine Grundrichtung (= 3D-Figur danach)
+  const mitte = await page.evaluate(() => window.chessApp.squarePos('d5'));
+  const sieger = (await state(page)).fighters[0];
+  expect(Math.hypot(sieger.pos[0] - mitte[0], sieger.pos[2] - mitte[2])).toBeLessThan(0.01);
+  expect(Math.cos(sieger.yaw - Math.PI)).toBeCloseTo(1, 4);
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().phase === null, null, { timeout: 15_000 });
   // Haltepunkte aus: schlägt der Computer zurück, liefe sonst seine Kampfszene in den Haltepunkt und bliebe stehen
@@ -139,7 +146,7 @@ test('Ritter: Kamera frei drehbar, beim Zug zurück in die Startansicht und gesp
   expect(errors).toEqual([]);
 });
 
-test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kombi-Kampfvideo (dxe4, beide Seiten)', async ({ page }) => {
+test('Ritter: schwarzer Bauer schlägt weißen Bauern im Kampf in Sequenzen (dxe4, beide Seiten)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -160,8 +167,8 @@ test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kombi-Kampfvideo (dxe4
   await step('bereit', 'kampf_rot_2_vorher');
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video', 'kampf_rot_3_video_erstes');
-  // Kombi-Video: harter Schnitt auf das erste Bild, keine Überblendung mit den 3D-Kämpfern
-  expect((await state(page)).canvas.height).toBeCloseTo((await state(page)).scene.height * 0.68, 0);
+  // harter Schnitt auf das erste Bild, keine Überblendung mit den 3D-Kämpfern
+  expect((await state(page)).canvas.height).toBeCloseTo((await state(page)).scene.height * 0.85, 0);
   expect((await state(page)).opacity).toBe(1);
   expect((await state(page)).live).toBe(31);
   await page.evaluate(() => window.chessApp.battleContinue());
@@ -171,6 +178,10 @@ test('Ritter: schwarzer Bauer schlägt weißen Bauern mit Kombi-Kampfvideo (dxe4
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger', 'kampf_rot_6_nachher');
   expect((await state(page)).canvas).toBeNull();
+  const mitte = await page.evaluate(() => window.chessApp.squarePos('e4'));
+  const sieger = (await state(page)).fighters[0];
+  expect(Math.hypot(sieger.pos[0] - mitte[0], sieger.pos[2] - mitte[2])).toBeLessThan(0.01);
+  expect(Math.cos(sieger.yaw)).toBeCloseTo(1, 4);   // Rot schaut in seine Grundrichtung (+Z, 0)
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length === 1, null,
     { timeout: 60_000 });
