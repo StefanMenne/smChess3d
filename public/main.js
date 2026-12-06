@@ -70,7 +70,9 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //   attacks, deaths: getrennte Angriffs- und Sterbevideos je Figur (Farbe+Art), werden zusammengesetzt; ein Paar in
 //              battles hat Vorrang
 //   offset:    je Modell (Datei ohne .glb) Versatz auf dem Feld als Anteil der Figurenhöhe: back = nach hinten (gegen
-//              die Blickrichtung), down = ins Brett (Sohlen auf das Brett, wenn eine Stange tiefer reicht)
+//              die Blickrichtung), down = ins Brett (Sohlen auf das Brett, wenn eine Stange tiefer reicht),
+//              side = Fußpunkt zur linken Hand der Figur (Modell +X; negativ schiebt die Figur nach links),
+//              yaw = Drehung in Grad um die Senkrechte durch den Fußpunkt (positiv = nach links)
 //   sounds:    Geräusche beim Laufen (Ordner dir): step je Art (oder default) eine Liste von Schrittgeräuschen, eines
 //              je Aufsetzen eines Fußes (models.js footfalls), zufällig gewählt; roll je Art eine Schleife, solange die
 //              Figur fährt (Turm auf Rädern); rate je Art Tonhöhe/Tempo (König tiefer); gain Lautstärke
@@ -91,7 +93,10 @@ const PIECE_SET_LOOK = {
   schnitz: { height: PIECE_HEIGHT, matt: true,
     sounds: { dir: 'assets/sets/schnitz/ton', gain: 0.4,
       step: { default: Array.from({ length: 13 }, (_, i) => `klack_${i + 1}.mp3`) },
-      roll: { r: 'rollen.mp3' }, rate: { p: 1.1, k: 0.88 } } },
+      roll: { r: 'rollen.mp3' }, rate: { p: 1.1, k: 0.88 } },
+    // Bauern: der Schild ragt zur linken Hand heraus und verschiebt die Umrissmitte, die Füße stünden 0,07–0,09
+    // Feldbreiten neben der Feldmitte (gemessen mit pieceBounds, Mitte der Sohlen); die weiße Dame 10° nach links
+    offset: { bauer_weiss: { side: -0.064 }, bauer_schwarz: { side: -0.056 }, dame_weiss: { yaw: 10 } } },
   // Tierfiguren: Originalgröße × 1,05, Materialien unverändert, der Hasen-Bauer hüpft
   // Gedrechselte Staunton-Figuren (tools/staunton): Weiß Buchsbaum, Schwarz Ebenholz; Höhen aus den Modellen
   staunton: { scale: 1, top: 1.85, walkSpeed: 1.6, rigid: true, jump: { springer: 0.9 }, materials: true },
@@ -579,7 +584,11 @@ async function loadModels() {
         m.pieceHeight = ownHeight ?? (look.height ? look.height[name] : m.height * look.scale);
         // Modell: vorn = +Z; der Fußpunkt wird vom Ursprung abgezogen, ein größerer Fußpunkt verschiebt die Figur zurück
         const off = look.offset?.[file];
-        if (off) m.foot = m.foot.clone().add(new THREE.Vector3(0, (off.down ?? 0) * m.height, (off.back ?? 0) * m.height));
+        if (off) {
+          m.foot = m.foot.clone().add(new THREE.Vector3((off.side ?? 0) * m.height, (off.down ?? 0) * m.height,
+            (off.back ?? 0) * m.height));
+          if (off.yaw) m.yaw = THREE.MathUtils.degToRad(off.yaw);
+        }
         templates[color + type] = m;
       }));
     }

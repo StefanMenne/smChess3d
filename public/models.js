@@ -129,6 +129,11 @@ export class ModelFigure {
     // sink: Anteil der Höhe, den die Figur ins Brett einsinkt (versteckt z. B. Schuhe unter einem langen Gewand)
     obj.position.copy(model.foot).multiplyScalar(-s);
     obj.position.y -= sink * height;
+    // eigene Drehung des Modells (offset.yaw) um die Senkrechte durch den Fußpunkt
+    if (model.yaw) {
+      obj.rotation.y = model.yaw;
+      obj.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), model.yaw);
+    }
     this.root.add(obj);
     this.obj = obj;
     this.objY = obj.position.y;
