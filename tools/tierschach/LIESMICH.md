@@ -110,3 +110,41 @@ orange (Render H26 S0.73 V0.56) -> `farbton.py --h 12,40 --smin 0.6 --vmax 0.72 
 `--skip-cover` (Übermalen zog Creme von der Schnauze unters Auge), `eye_iris.py`. Rig wie README.
 
 Stand 24.11.: alle 12 Tierfiguren neu. Hauptfarbe Schwarz = Springer-Braun (Render-Median H15–19 S0.44–0.54 V0.44–0.46).
+
+Türme neu (6.12.): neue Bildvorlagen (Weiß schneeweiß/Minze, Schwarz karamell/pink mit weißen Punkten), Arbeitsstand in
+`konzepte/tiere_neu/` (prompts.md dort). image_to_3d seed 42, max_faces 20000, texture_size 4096, Texturen danach auf
+2048² JPEG (`konzepte/tiere_neu/3d/tex2k.py`). Schwarz: `farbton.py` zweimal (`--h 340,360` und `--h 0,12`, `--smin 0.35
+--vmin 0.5 --to-h 330 --sfac 1.15 --vfac 0.92`), Haus kam korallenrot statt pink. `prep.py --yaw 30 --faces 20000`.
+Keine Augen-Kette: die gemalten Augen der neuen Vorlagen sind gut. Rig: `rig_snail.py --landmarks <v2 mit head_x 0.5>
+--walk 0.8 --height 0.78`.
+
+Türme HD (6.12.): feineres Gesicht und Texture-refine, Arbeitsstand `konzepte/tiere_neu/3d/turm_hd/`. image_to_3d wie oben,
+aber max_faces 200000; dann `prep.py --yaw 30 --faces 20000 --dense 0,1,0,0.25,0.35,0.95 --dense-faces 15000` (Kopf
+vorn bleibt bei ~15k statt ~3k Dreiecken, Rest ~20k). blender-Tool `uv_rescale --region 0,1,0.35,0.95,0.75,1 --share
+0.35` (Gesicht von 6 % auf ~21 % der Textur). Danach texture-refine (Skill gb10-assets) mit Körper- und Kopfdurchgang,
+Nahaufnahmen von Gesicht und Fühleraugen bei d0.7–0.85; Protokoll in `tr_*/log.txt`. Prompt immer mit „No black
+outlines, no comic lines, no eyelashes, no eyebrows“ und „Even flat lighting“, sonst Comic-Umrisse. Vom Generator
+eingebrannte Muster (Risse, verschmierte Punkte) hält Qwen bis d0.92 fest: Pixel mit falschem Farbton im Render vorher
+aus der Umgebung füllen, dann d0.85–0.9 und `project --cons 1`. Kleine Flecken (rosa Hausmuster am Kopf, Halsnaht) ganz
+ohne edit_image lokal füllen/glätten und mit `--cons 1` projizieren. Textur 4096² JPEG (tex2k.py ... 4096), Rig wie oben
+mit `turm_spiel/landmarks.json`. Ergebnis `turm_{weiss,karamell}_refined[_rig].glb`, die geriggten seit 6.12. als turm_weiss/turm_schwarz im Spiel.
+
+Springer HD (6.12.): neue Ponys (weiss/springer/image_2303, karamell_rosa/springer/image_4301) refined, Arbeitsstand
+`konzepte/tiere_neu/3d/springer_hd/`. `prep.py --yaw 44 --faces 30000` (Netz bleibt 20k), Karamell vorher `farbton.py
+--h 12,40 --smin 0.45 --vmax 1 --to-h 26 --sfac 0.8 --vfac 0.97` (Pixal3D lieferte H19 S0.81, Bild H26 S0.63).
+`uv_rescale --faces face_faces.json --share 0.35` (Gesicht vorn 5–7 % -> ~19 % der Textur). texture-refine: 7
+Körperansichten 1024² d0.8, Kopf 35/0 d1.0 `--cons 0.8`, 330/0 und 100/0 d0.8–0.85, Mähne hinten 260/5 und 170/20 d0.9,
+Gesichts-Nahaufnahme zoom 1.8 d0.7, Halsnaht lokal geglättet. Bei 330° malt Qwen oft ein zweites Ohr auf die Mähne:
+Mähnenpixel aus dem Render zurückkopieren. Wimpern gehören hier zum Design (nicht „no eyelashes“). Ergebnis
+`springer_{weiss,karamell_rosa}_refined.glb` (4096² JPEG, ungeriggt, Blick -Y), noch nicht im Spiel.
+Springer im Spiel (6.12.): `glb_post --emission 0 --tex 4096` (ohne `--tex` verkleinert es auf 1024!) →
+`rig_quadruped --landmarks pony --walk 0.6 --stride 25 --knee 40 --height 0.95` → `public/assets/sets/tiere/springer_{weiss,schwarz}.glb`
+(Karamell = schwarz).
+
+Läufer HD (6.12.): Schafe (weiss/laeufer/image_2402, karamell_rosa/laeufer/image_4401), Arbeitsstand
+`konzepte/tiere_neu/3d/laeufer_hd/`. `prep.py --yaw 28 --faces 30000`; Karamell `farbton.py --h 35,70 --smin 0.35 --to-h 28
+--sfac 1.0 --vfac 0.95`. Gesicht `uv_rescale --share 0.2` (2,8 % → 11,7 % der Textur). texture-refine: 7 Körperansichten
+1024² `--frame figure` d0.8 (Rücken mit „No face“), Kopf inkl. Mitra 30/0 d1.0, 330/0 d0.85, 100/0 und 260/5 d0.8, 175/15 d0.85,
+Nahaufnahme zoom 1.8 d0.7 `--cons 0.8`. Weiß: Mintstich der Körperwolle danach in der Textur neutralisiert (S<0.16, G≥R).
+Kandidaten mit Knopf auf dem Hinterteil, Löchern in der Mitra oder Magenta-Mitra verworfen. Rig wie bisher
+`rig_quadruped --landmarks sheep --walk 0.5 --stride 25 --knee 40 --height 1.0`, im Spiel seit 6.12.

@@ -1,6 +1,7 @@
 """Mesh aus image_to_3d vorbereiten: Blick nach -Y drehen und auf ~N Dreiecke reduzieren (vor glb_post).
 
   blender -b --python schach/tools/prep.py -- in.glb out.glb --yaw 25 [--faces 5000]
+          [--dense x0,x1,y0,y1,z0,z1 --dense-faces N]  (Gesicht feiner lassen)
   (auf dem GB10: blender-Tool mit code=<diese Datei>, args=[in.glb, out.glb, --yaw, 25])
 
 --yaw in Grad um Z (Blender), so gewählt, dass der Körper gerade nach vorn (-Y) schaut (tools/yawsweep.sh).
@@ -18,6 +19,9 @@ p.add_argument("dst")
 p.add_argument("--yaw", type=float, default=0.0)
 p.add_argument("--faces", type=int, default=5000)
 p.add_argument("--cut-back", type=float, default=None, help="Vertices hinter diesem y (nach yaw) entfernen")
+p.add_argument("--dense", default=None, help="x0,x1,y0,y1,z0,z1 als Anteile der BBox (y 0 = vorn, z 0 = unten): "
+               "Bereich (Gesicht), der feiner bleibt; mehrere Kästen mit ; trennen")
+p.add_argument("--dense-faces", type=int, default=0, help="Dreiecke im --dense-Bereich (zusätzlich zu --faces)")
 a = p.parse_args(argv)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -102,7 +106,46 @@ bm.to_mesh(m.data)
 bm.free()
 
 n0 = len(m.data.polygons)
-if n0 > a.faces:
+if a.dense:
+    # Zwei Durchgänge im Editmodus: mesh.decimate wirkt nur auf die Auswahl, die Ränder bleiben verbunden
+    import numpy as np
+    co = np.array([v.co[:] for v in m.data.vertices])
+    lo, hi = co.min(0), co.max(0)
+    boxes = [[float(x) for x in box.split(",")] for box in a.dense.split(";")]
+
+    def dense_faces():
+        c = np.array([v.co[:] for v in m.data.vertices])
+        fr = (c - lo) / (hi - lo)
+        # Blender: Blick nach -Y, also y-Anteil 0 = vorn wie bei den Landmarken
+        ins = np.zeros(len(c), bool)
+        for b in boxes:
+            ins |= np.all((fr >= [b[0], b[2], b[4]]) & (fr <= [b[1], b[3], b[5]]), axis=1)
+        return np.array([all(ins[i] for i in f.vertices) for f in m.data.polygons])
+
+    fin = dense_faces()
+    print(f"[prep] dichter Bereich: {int(fin.sum())} Dreiecke, Rest {int((~fin).sum())}")
+    for want_dense, target in ((False, a.faces), (True, a.dense_faces)):
+        sel = dense_faces()
+        if not want_dense:
+            sel = ~sel
+        if sel.sum() <= target:
+            continue
+        for v in m.data.vertices:
+            v.select = False
+        for e in m.data.edges:
+            e.select = False
+        for f, s_ in zip(m.data.polygons, sel):
+            f.select = bool(s_)
+            if s_:
+                for i in f.vertices:
+                    m.data.vertices[i].select = True
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_mode(type="FACE")
+        bpy.ops.mesh.decimate(ratio=target / sel.sum())
+        bpy.ops.object.mode_set(mode="OBJECT")
+    fin = dense_faces()
+    print(f"[prep] nach Reduktion: dicht {int(fin.sum())}, Rest {int((~fin).sum())}")
+elif n0 > a.faces:
     mod = m.modifiers.new("dec", "DECIMATE")
     mod.decimate_type = "COLLAPSE"
     mod.ratio = a.faces / n0
