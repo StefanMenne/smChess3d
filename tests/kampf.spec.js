@@ -207,8 +207,8 @@ async function captures(page, fen, moves) {
     await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
       && window.chessApp.battleState().frame >= 60, null, { timeout: 60_000 });
     if (shot === 'kampf_vordere_reihe') expect((await state(page)).front.sort()).toEqual(['a2', 'e1', 'e4', 'f4']);
-    // Springer kämpfen in Sequenzen: Ton von je drei Segmenten beider Kämpfer
-    if (shot.startsWith('kampf_springer')) expect((await state(page)).sounds).toBe(6);
+    // Springer und Läufer kämpfen in Sequenzen: Ton von je drei Segmenten beider Kämpfer
+    if (/^kampf_(springer|laeufer)_/.test(shot)) expect((await state(page)).sounds).toBe(6);
     await page.screenshot({ path: `${SHOTS}/${shot}.png` });
     await page.waitForFunction((k) => window.chessApp.isIdle() && window.chessApp.history().length === k, i + 1,
       { timeout: 90_000 });

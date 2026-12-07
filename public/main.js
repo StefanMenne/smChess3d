@@ -140,7 +140,9 @@ const PIECE_SET_LOOK = {
     sequences: { wp: 'assets/sets/ritter/kampf/sequenz/bauer_weiss',
       bp: 'assets/sets/ritter/kampf/sequenz/bauer_schwarz',
       wn: 'assets/sets/ritter/kampf/sequenz/springer_weiss',
-      bn: 'assets/sets/ritter/kampf/sequenz/springer_schwarz' } },
+      bn: 'assets/sets/ritter/kampf/sequenz/springer_schwarz',
+      wb: 'assets/sets/ritter/kampf/sequenz/laeufer_weiss',
+      bb: 'assets/sets/ritter/kampf/sequenz/laeufer_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
