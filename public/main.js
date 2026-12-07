@@ -138,7 +138,9 @@ const PIECE_SET_LOOK = {
     // Kampf in Sequenzen (Vorrang vor battles, attacks/deaths), wenn beide Kämpfer welche haben: je Figur (Aussehen +
     // Art) ein Ordner mit den Segmenten bereit, angreifen, verteidigen, zurueck, tod (siehe sequenceBattle)
     sequences: { wp: 'assets/sets/ritter/kampf/sequenz/bauer_weiss',
-      bp: 'assets/sets/ritter/kampf/sequenz/bauer_schwarz' } },
+      bp: 'assets/sets/ritter/kampf/sequenz/bauer_schwarz',
+      wn: 'assets/sets/ritter/kampf/sequenz/springer_weiss',
+      bn: 'assets/sets/ritter/kampf/sequenz/springer_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
