@@ -207,8 +207,8 @@ async function captures(page, fen, moves) {
     await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
       && window.chessApp.battleState().frame >= 60, null, { timeout: 60_000 });
     if (shot === 'kampf_vordere_reihe') expect((await state(page)).front.sort()).toEqual(['a2', 'e1', 'e4', 'f4']);
-    // Springer, Läufer und Dame kämpfen in Sequenzen: Ton von je drei Segmenten beider Kämpfer
-    if (/^kampf_(springer|laeufer|damen?)_/.test(shot)) expect((await state(page)).sounds).toBe(6);
+    // Springer, Läufer, Dame und Turm kämpfen in Sequenzen: Ton von je drei Segmenten beider Kämpfer
+    if (/^kampf_(springer|laeufer|damen?|turm)_/.test(shot)) expect((await state(page)).sounds).toBe(6);
     await page.screenshot({ path: `${SHOTS}/${shot}.png` });
     await page.waitForFunction((k) => window.chessApp.isIdle() && window.chessApp.history().length === k, i + 1,
       { timeout: 90_000 });
@@ -245,7 +245,7 @@ test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (beide Seiten)
   expect(errors).toEqual([]);
 });
 
-test('Ritter: blaue Dame vereist roten Turm in 5 Segmenten, Video endet mit der Dame in der Mitte (Dxe5)', async ({ page }) => {
+test('Ritter: blaue Dame schlägt roten Turm in Sequenzen (Vorrang vor dem Kombi-Video), endet mit der Dame in der Mitte (Dxe5)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -269,14 +269,16 @@ test('Ritter: blaue Dame vereist roten Turm in 5 Segmenten, Video endet mit der 
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video');
   const s = await state(page);
-  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.72, 0);   // eigener Videobereich (meta.frac)
+  expect(s.canvas.height).toBeCloseTo(s.scene.height * 0.85, 0);   // gemeinsamer Videobereich (BATTLE.frac)
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
-  // 5 aneinandergehängte Segmente: 281 Bilder
-  await page.waitForFunction(() => window.chessApp.battleState().frame >= 200, null, { timeout: 30_000 });
-  await page.screenshot({ path: `${SHOTS}/kampf_dame_eis.png` });
+  await page.waitForFunction(() => window.chessApp.battleState().frame > 0, null, { timeout: 30_000 });
+  expect((await state(page)).sounds).toBe(6);
+  await page.waitForFunction(() => window.chessApp.battleState().frame >= 100, null, { timeout: 30_000 });
+  await page.screenshot({ path: `${SHOTS}/kampf_dame_turm.png` });
   await step('videoEnde');
-  expect((await state(page)).frame).toBe(280);
+  // Segmente je 49 Bilder (ab dem zweiten ohne das erste): 145, dann 19 Bilder Auflösen (letztes Bild 163)
+  expect((await state(page)).frame).toBe(163);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger');
   // meta.winner 'vorn': die Dame steht in der Feldmitte und schaut schon in ihre Grundrichtung (Weiß: π)

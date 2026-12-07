@@ -144,7 +144,9 @@ const PIECE_SET_LOOK = {
       wb: 'assets/sets/ritter/kampf/sequenz/laeufer_weiss',
       bb: 'assets/sets/ritter/kampf/sequenz/laeufer_schwarz',
       wq: 'assets/sets/ritter/kampf/sequenz/dame_weiss',
-      bq: 'assets/sets/ritter/kampf/sequenz/dame_schwarz' } },
+      bq: 'assets/sets/ritter/kampf/sequenz/dame_schwarz',
+      wr: 'assets/sets/ritter/kampf/sequenz/turm_weiss',
+      br: 'assets/sets/ritter/kampf/sequenz/turm_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
