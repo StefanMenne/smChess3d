@@ -167,6 +167,23 @@ export class ModelFigure {
     this.anim = clipName;
   }
 
+  /**
+   * Weich in die Studio-Pose überblenden: Idle bei Zeit 0, angehalten (so rendert battleStudio die Vorlagen der
+   * Kampfvideos). Danach sieht die 3D-Figur genau wie das erste bzw. letzte Videobild aus, kein Sprung beim Schnitt.
+   * play('idle') danach läuft wieder ab Zeit 0 weiter, also ebenfalls ohne Sprung.
+   */
+  studioPose(fade = FADE) {
+    const clip = this.model.clips.Idle;
+    if (!clip) return;
+    const pose = this.actions.IdlePose ||= this.mixer.clipAction(clip.clone());
+    pose.reset();
+    pose.play();
+    pose.paused = true;
+    const prev = this.anim && this.actions[this.anim];
+    if (prev && prev !== pose) pose.crossFadeFrom(prev, fade, false);
+    this.anim = 'IdlePose';
+  }
+
   /** Läuft geradeaus zum Ziel. */
   walkTo(target) {
     return this.walkPath([target]);

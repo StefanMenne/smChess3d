@@ -793,6 +793,7 @@ const BATTLE = {
   zoom: 1.1,       // s Kamerafahrt hin bzw. zurück
   fps: 24,
   fade: 12,        // Bilder, über die das Opfer am Ende seines Sterbevideos ausgeblendet wird
+  pose: 0.4,   // s Überblenden beider Kämpfer in die Studio-Pose (Idle bei Zeit 0) vor dem Schnitt zum Video
   dissolve: 0.8,   // s Ausblenden des Verteidigers am Ende eines Kampfs in Sequenzen (der Angreifer steht still)
   xfade: 0.3,      // s Ausblenden des Videos über dem 3D-Sieger am Ende (kleine Unterschiede fallen nicht auf)
   // Am Anfang wird hart auf das erste Bild geschnitten: es ist genau die Studio-Figur. Ein Video mit nachbearbeitetem
@@ -1212,7 +1213,11 @@ async function playBattle(battleP, mover, victim, move, stale) {
     cameraMove(view, Math.max(BATTLE.zoom, mover.fig.travelTime(path))),
   ]);
   if (stale()) return;
-  await wait(200);
+  // beide weich in die Studio-Pose (Idle bei Zeit 0, wie die Vorlagen der Videos), sonst springen Umhang und Körper
+  // beim Schnitt zum ersten Videobild
+  mover.fig.studioPose(BATTLE.pose);
+  victim.fig.studioPose(BATTLE.pose);
+  await wait(BATTLE.pose * 1000 + 100);
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;
@@ -1250,6 +1255,7 @@ async function playBattle(battleP, mover, victim, move, stale) {
   await realTime(battle.meta.fadeOut ?? BATTLE.xfade, (t) => { battleQuad.material.opacity = 1 - t; });
   hideBattle();
   battleQuad.material.opacity = 1;
+  mover.fig.play('idle', { fade: BATTLE.pose });   // aus der Studio-Pose (= letztes Videobild) weiter in Ruhe
   await checkpoint('sieger');
   if (stays && !stale()) {
     battlePhase = 'mitte';
