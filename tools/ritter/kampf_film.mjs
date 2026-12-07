@@ -40,7 +40,14 @@ try {
   };
   for (let i = 0; i < 20; i++) await shot();   // Ruhe vor dem Zug
   const click = async (sq) => {
-    const p = await page.evaluate((s) => window.chessApp.squareToScreen(s, 0.3), sq);
+    // Höhe suchen, in der der Klick das Feld trifft (große Figuren verdecken sonst das Nachbarfeld; wie in den Tests)
+    const p = await page.evaluate((s) => {
+      for (const h of [0.3, 0, 0.6, 0.9, 1.2]) {
+        const q = window.chessApp.squareToScreen(s, h);
+        if (window.chessApp.squareAtScreen(q.x, q.y) === s) return q;
+      }
+      return window.chessApp.squareToScreen(s, 0.3);
+    }, sq);
     await page.mouse.click(p.x, p.y);
   };
   await click(from);
