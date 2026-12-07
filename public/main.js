@@ -146,7 +146,10 @@ const PIECE_SET_LOOK = {
       wq: 'assets/sets/ritter/kampf/sequenz/dame_weiss',
       bq: 'assets/sets/ritter/kampf/sequenz/dame_schwarz',
       wr: 'assets/sets/ritter/kampf/sequenz/turm_weiss',
-      br: 'assets/sets/ritter/kampf/sequenz/turm_schwarz' } },
+      br: 'assets/sets/ritter/kampf/sequenz/turm_schwarz',
+      // König: nur Angriff (bereit, angreifen, zurueck), er wird nie geschlagen
+      wk: 'assets/sets/ritter/kampf/sequenz/koenig_weiss',
+      bk: 'assets/sets/ritter/kampf/sequenz/koenig_schwarz' } },
 };
 
 // ---------------------------------------------------------------------------
