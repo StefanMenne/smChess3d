@@ -1330,7 +1330,8 @@ function battleStudio({ attacker = 'wp', victim = 'bp', phase = 'start', size = 
 
 // Studio-Bildfolge aus den Clips des Rigs (statt eines KI-Videos, oder als Steuervideo für control_video):
 //   role 'angreifer': Figur attacker in ihrer Ecke, 'opfer': Figur victim in ihrer Ecke, Blick zum Gegner.
-//   plan: Abschnitte { anim, dur (s, sonst Cliplänge), to: 'mitte' (während des Abschnitts dorthin rollen/gehen) }.
+//   plan: Abschnitte { anim, dur (s, sonst Cliplänge), to: 'mitte' (während des Abschnitts dorthin rollen/gehen),
+//         part (Anteil des Wegs, Standard 1) }.
 //   depth: Tiefenbild statt Farbe (nah hell, fern dunkel, Hintergrund schwarz).
 // battleStudioRig richtet ein und liefert die Bildzahl, battleStudioRigFrame(i) das PNG von Bild i.
 let studioRig = null;
@@ -1367,11 +1368,17 @@ function battleStudioRigFrame(i) {
   const seg = segs.findLast((s) => t >= s.t0) ?? segs[0];
   const local = Math.min(t - seg.t0, seg.dur);
   // Position: Abschnitte mit to rollen/gehen gleichmäßig zur Mitte, danach bleibt die Figur dort
+  // Abschnitt mit to geht vom Ende des vorigen Wegs bis part (Anteil des Wegs Ecke -> Mitte, Standard 1); ein Abschnitt
+  // mit start (Anteil) beginnt dort statt in der Ecke (z. B. Ruhepunkt 0.3 -> Mitte)
   let at = from.clone();
+  let begin = from.clone();
   for (const s of segs) {
+    if (s.start != null && s.t0 === 0) at = begin = from.clone().lerp(centre, s.start);
     if (!s.to) continue;
-    if (t >= s.t0 + s.dur) at = centre.clone();
-    else if (t >= s.t0) at = from.clone().lerp(centre, (t - s.t0) / s.dur);
+    const end = from.clone().lerp(centre, s.part ?? 1);
+    if (t >= s.t0 + s.dur) at = end;
+    else if (t >= s.t0) at = begin.clone().lerp(end, (t - s.t0) / s.dur);
+    begin = end;
   }
   p.group.position.copy(at);
   const clip = p.fig.model.clips[seg.anim];
