@@ -149,7 +149,11 @@ const PIECE_SET_LOOK = {
       br: 'assets/sets/ritter/kampf/sequenz/turm_schwarz',
       // König: nur Angriff (bereit, angreifen, zurueck), er wird nie geschlagen
       wk: 'assets/sets/ritter/kampf/sequenz/koenig_weiss',
-      bk: 'assets/sets/ritter/kampf/sequenz/koenig_schwarz' } },
+      bk: 'assets/sets/ritter/kampf/sequenz/koenig_schwarz' },
+    // Kampf je Paar (Vorrang vor allem anderen, siehe pairBattle): Ordner <dir>/<Angreifer>-<Opfer> (Aussehen + Art,
+    // z. B. wp-bn) mit dem Kampfvideo und leiche/ (Standbild des Verlierers); bereit und heim (Sieger geht vom
+    // Ruhepunkt in die Mitte) kommen aus den sequences-Ordnern. have: die eingebauten Paare
+    pairs: { dir: 'assets/sets/ritter/kampf/paare', have: new Set(['bb-wp', 'bp-wp', 'bp-wr', 'bq-wr', 'wk-bb', 'wn-bb', 'wp-bp', 'wr-bn']) } },
 };
 
 // ---------------------------------------------------------------------------
@@ -834,6 +838,7 @@ function battleDirs(mover, victim) {
   const look = PIECE_SET_LOOK[choice.figuren];
   const a = `${mover.look}${mover.type}`;
   const v = `${victim.look}${victim.type}`;
+  if (look.pairs?.have.has(`${a}-${v}`)) return pairDirs(look.sequences[a], look.sequences[v], `${look.pairs.dir}/${a}-${v}`);
   if (look.sequences?.[a] && look.sequences?.[v]) return sequenceDirs(look.sequences[a], look.sequences[v]);
   const pair = look.battles?.[`${a}-${v}`];
   return (pair ? [pair] : [look.attacks?.[a], look.deaths?.[v]]).filter(Boolean);
@@ -844,6 +849,9 @@ function battleFor(mover, victim) {
   // Videos nach Aussehen (w = Blau, b = Rot), nicht nach Schachfarbe
   const a = `${mover.look}${mover.type}`;
   const v = `${victim.look}${victim.type}`;
+  if (look.pairs?.have.has(`${a}-${v}`)) {
+    return pairBattle(look.sequences[a], look.sequences[v], `${look.pairs.dir}/${a}-${v}`, mover);
+  }
   if (look.sequences?.[a] && look.sequences?.[v]) return sequenceBattle(look.sequences[a], look.sequences[v], mover);
   const pair = look.battles?.[`${a}-${v}`];
   if (pair) {
@@ -915,6 +923,47 @@ async function sequenceBattle(a, v, mover) {
   };
   const order = mover.look === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
   return { meta, count: n + fade, sounds, draw: (g, i) => order.forEach((d) => d(g, i)) };
+}
+
+// Kampf je Paar (Kombi-Konzept, konzepte/ritter/kampf/sequenz/VERFAHREN.md):
+//   1. Gehen in die Ecken (3D)
+//   2. bereit / bereit: je Figur ein Video vom Studio-Bild in die Kampfhaltung, parallel
+//   3. Kampf: EIN Video mit beiden Figuren; endet mit dem Sieger in Ruhe am Ruhepunkt (30 % zur Mitte) und dem
+//      Verlierer tot (liegend, Steinhaufen nach dem König, Eisscherben nach der Dame, Trümmer beim Turm)
+//   4. heim / Leiche: der Sieger geht vom Ruhepunkt in die Mitte und endet als Studio-Bild (meta.winner 'vorn'); die
+//      Leiche (Standbild = Ende des Kampfs ohne Sieger) blendet gleichzeitig aus und sinkt dabei leicht ab
+// Ab Segment 3 entfällt das erste Bild (= letztes Bild des vorigen)
+const PAIR_SINK = 0.03;   // Absinken der Leiche beim Auflösen (Anteil der Videohöhe)
+const pairDirs = (a, v, p) => [`${a}/bereit`, `${v}/bereit`, p, `${a}/heim`, `${p}/leiche`];
+async function pairBattle(a, v, p, mover) {
+  const [ba, bv, fight, home, corpse] = await Promise.all(pairDirs(a, v, p).map(loadBattle));
+  const n1 = Math.max(ba.frames.length, bv.frames.length);
+  const n2 = fight.frames.length - 1;
+  const n3 = home.frames.length - 1;
+  const img = (seg, i) => seg.frames[Math.min(i, seg.frames.length - 1)];
+  const full = (g, im, dy = 0) => g.drawImage(im, 0, dy, g.canvas.width, g.canvas.height);
+  const blueFirst = mover.look === 'w';   // Blau liegt immer oben: zuerst Rot zeichnen
+  const draw = (g, i) => {
+    if (i < n1) {
+      const [atk, vic] = [img(ba, i), img(bv, i)];
+      (blueFirst ? [vic, atk] : [atk, vic]).forEach((im) => full(g, im));
+    } else if (i < n1 + n2) {
+      full(g, img(fight, i - n1 + 1));
+    } else {
+      const k = Math.min(i - n1 - n2 + 1, n3);
+      const t = k / n3;
+      const drawCorpse = () => {
+        g.globalAlpha = 1 - t;
+        full(g, corpse.frames[0], PAIR_SINK * t * g.canvas.height);
+        g.globalAlpha = 1;
+      };
+      const drawWinner = () => full(g, img(home, k));
+      (blueFirst ? [drawCorpse, drawWinner] : [drawWinner, drawCorpse]).forEach((d) => d());
+    }
+  };
+  const sounds = [{ buffer: ba.sound, at: 0 }, { buffer: bv.sound, at: 0 },
+    { buffer: fight.sound, at: n1 - 1 }, { buffer: home.sound, at: n1 + n2 - 1 }].filter((s) => s.buffer);
+  return { meta: { ...ba.meta, winner: 'vorn' }, count: n1 + n2 + n3, sounds, draw };
 }
 
 function loadBattle(dir) {

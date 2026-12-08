@@ -17,7 +17,7 @@ async function clickSquare(page, sq) {
 
 const state = (page) => page.evaluate(() => window.chessApp.battleState());
 
-test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf in Sequenzen (exd5)', async ({ page }) => {
+test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf je Paar (exd5)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -61,18 +61,18 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf in Sequenzen (exd
   expect(s.opacity).toBe(1);
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
-  // Ton aller sechs Segmente (je drei von Angreifer und Verteidiger) ist eingeplant (Schalter „Ton“ standardmäßig an)
+  // Ton aller Teile ist eingeplant (Schalter „Ton“ standardmäßig an): Kampf je Paar (bereit ×2, Kampf, heim) = 4
   await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
     && window.chessApp.battleState().frame > 0);
-  expect((await state(page)).sounds).toBe(6);
+  expect((await state(page)).sounds).toBe(4);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 40);
   // nach der Überblendung: Video voll da, beide 3D-Kämpfer ersetzt (Angreifer zählt erst nach dem Zug)
   expect((await state(page)).opacity).toBe(1);
   expect((await state(page)).live).toBe(31);
   await page.screenshot({ path: `${SHOTS}/kampf_4_video_mitte.png` });
   await step('videoEnde', 'kampf_5_video_letztes');
-  // Segmente 49 + 48 + 160 Bilder (Tod des roten Bauern 161 Bilder), dann 19 Bilder Auflösen des Verteidigers
-  expect((await state(page)).frame).toBe(275);
+  // bereit 49 + Kampf 120 + heim 72 Bilder (Leiche blendet während heim aus) -> letztes Bild 240
+  expect((await state(page)).frame).toBe(240);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger', 'kampf_6_nachher');
   expect((await state(page)).canvas).toBeNull();
