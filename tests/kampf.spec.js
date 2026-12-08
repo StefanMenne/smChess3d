@@ -71,8 +71,8 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf in Sequenzen (exd
   expect((await state(page)).live).toBe(31);
   await page.screenshot({ path: `${SHOTS}/kampf_4_video_mitte.png` });
   await step('videoEnde', 'kampf_5_video_letztes');
-  // Segmente 49 + 24 + 64 Bilder, dann 19 Bilder Auflösen des Verteidigers
-  expect((await state(page)).frame).toBe(155);
+  // Segmente 49 + 48 + 160 Bilder (Tod des roten Bauern 161 Bilder), dann 19 Bilder Auflösen des Verteidigers
+  expect((await state(page)).frame).toBe(275);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger', 'kampf_6_nachher');
   expect((await state(page)).canvas).toBeNull();
