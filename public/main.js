@@ -153,7 +153,7 @@ const PIECE_SET_LOOK = {
     // Kampf je Paar (Vorrang vor allem anderen, siehe pairBattle): Ordner <dir>/<Angreifer>-<Opfer> (Aussehen + Art,
     // z. B. wp-bn) mit dem Kampfvideo und leiche/ (Standbild des Verlierers); bereit und heim (Sieger geht vom
     // Ruhepunkt in die Mitte) kommen aus den sequences-Ordnern. have: die eingebauten Paare
-    pairs: { dir: 'assets/sets/ritter/kampf/paare', have: new Set(['bb-wp', 'bp-wp', 'bp-wr', 'bq-wr', 'wk-bb', 'wn-bb', 'wp-bp', 'wr-bn']) } },
+    pairs: { dir: 'assets/sets/ritter/kampf/paare', have: new Set(['bb-wb', 'bb-wn', 'bb-wp', 'bb-wq', 'bb-wr', 'bn-wb', 'bn-wn', 'bn-wp', 'bn-wq', 'bn-wr', 'bp-wb', 'bp-wn', 'bp-wp', 'bp-wq', 'bp-wr', 'bq-wr', 'br-wb', 'br-wn', 'br-wp', 'br-wr', 'wb-bb', 'wb-bn', 'wb-bp', 'wb-bq', 'wb-br', 'wk-bb', 'wn-bb', 'wn-bn', 'wn-bp', 'wn-bq', 'wn-br', 'wp-bb', 'wp-bn', 'wp-bp', 'wp-bq', 'wp-br', 'wr-bb', 'wr-bn', 'wr-bp', 'wr-br']) } },
 };
 
 // ---------------------------------------------------------------------------

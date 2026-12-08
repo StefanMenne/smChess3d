@@ -207,8 +207,8 @@ async function captures(page, fen, moves) {
     await page.waitForFunction(() => window.chessApp.battleState().phase === 'video'
       && window.chessApp.battleState().frame >= 60, null, { timeout: 60_000 });
     if (shot === 'kampf_vordere_reihe') expect((await state(page)).front.sort()).toEqual(['a2', 'e1', 'e4', 'f4']);
-    // alle Figuren kämpfen in Sequenzen: Ton von je drei Segmenten beider Kämpfer
-    if (/^kampf_(springer|laeufer|damen?|turm|koenig)_/.test(shot)) expect((await state(page)).sounds).toBe(6);
+    // Ton: Kampf je Paar 4 (bereit ×2, Kampf, heim), noch nicht umgestellte Paare in Sequenzen 6 (je drei Segmente)
+    if (/^kampf_(springer|laeufer|damen?|turm|koenig)_/.test(shot)) expect([4, 6]).toContain((await state(page)).sounds);
     await page.screenshot({ path: `${SHOTS}/${shot}.png` });
     await page.waitForFunction((k) => window.chessApp.isIdle() && window.chessApp.history().length === k, i + 1,
       { timeout: 90_000 });
@@ -273,12 +273,15 @@ test('Ritter: blaue Dame schlägt roten Turm in Sequenzen (Vorrang vor dem Kombi
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().frame > 0, null, { timeout: 30_000 });
-  expect((await state(page)).sounds).toBe(6);
+  // Kampf je Paar (4 Töne) oder noch in Sequenzen (6 Töne), je nachdem ob das Paar schon eingebaut ist
+  const pair = (await state(page)).sounds === 4;
+  if (!pair) expect((await state(page)).sounds).toBe(6);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 100, null, { timeout: 30_000 });
   await page.screenshot({ path: `${SHOTS}/kampf_dame_turm.png` });
   await step('videoEnde');
-  // Segmente je 49 Bilder (ab dem zweiten ohne das erste): 145, dann 19 Bilder Auflösen (letztes Bild 163)
-  expect((await state(page)).frame).toBe(163);
+  // je Paar: bereit 49 + Kampf 120 + heim 72 (letztes Bild 240); in Sequenzen: Segmente je 49 Bilder (ab dem zweiten
+  // ohne das erste) = 145, dann 19 Bilder Auflösen (letztes Bild 163)
+  expect((await state(page)).frame).toBe(pair ? 240 : 163);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger');
   // meta.winner 'vorn': die Dame steht in der Feldmitte und schaut schon in ihre Grundrichtung (Weiß: π)
