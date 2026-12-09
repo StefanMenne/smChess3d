@@ -921,8 +921,10 @@ async function sequenceBattle(a, v, mover) {
     const skip = i ? 1 : 0;
     const len = Math.max(...pair.map((s) => s.frames.length)) - skip;
     pair.forEach((seg, r) => {
-      for (let k = 0; k < len; k++) tracks[r].push(seg.frames[Math.min(k + skip, seg.frames.length - 1)]);
-      if (seg.sound) sounds.push({ buffer: seg.sound, at: n - skip });
+      // bereit (erstes Segment): das kürzere beginnt später (steht auf seinem ersten Bild), beide enden zusammen
+      const late = i ? 0 : len - seg.frames.length;
+      for (let k = 0; k < len; k++) tracks[r].push(seg.frames[Math.max(0, Math.min(k - late + skip, seg.frames.length - 1))]);
+      if (seg.sound) sounds.push({ buffer: seg.sound, at: n - skip + late });
     });
     n += len;
   }
@@ -954,12 +956,16 @@ async function pairBattle(a, v, p, mover) {
   const n1 = Math.max(ba.frames.length, bv.frames.length);
   const n2 = fight.frames.length - 1;
   const n3 = home.frames.length - 1;
-  const img = (seg, i) => seg.frames[Math.min(i, seg.frames.length - 1)];
+  const img = (seg, i) => seg.frames[Math.max(0, Math.min(i, seg.frames.length - 1))];
+  // bereit-Videos sind je Figur verschieden stark gekürzt (ruhige Anfangsbilder, kampf_kuerzen.py), müssen aber
+  // gemeinsam enden (ihr letztes Bild ist das Startbild des Kampfvideos): das kürzere beginnt später und steht bis
+  // dahin auf seinem ersten Bild (= 3D-Studiobild)
+  const [da, dv] = [n1 - ba.frames.length, n1 - bv.frames.length];
   const full = (g, im, dy = 0) => g.drawImage(im, 0, dy, g.canvas.width, g.canvas.height);
   const blueFirst = mover.look === 'w';   // Blau liegt immer oben: zuerst Rot zeichnen
   const draw = (g, i) => {
     if (i < n1) {
-      const [atk, vic] = [img(ba, i), img(bv, i)];
+      const [atk, vic] = [img(ba, i - da), img(bv, i - dv)];
       (blueFirst ? [vic, atk] : [atk, vic]).forEach((im) => full(g, im));
     } else if (i < n1 + n2) {
       full(g, img(fight, i - n1 + 1));
@@ -975,7 +981,7 @@ async function pairBattle(a, v, p, mover) {
       (blueFirst ? [drawCorpse, drawWinner] : [drawWinner, drawCorpse]).forEach((d) => d());
     }
   };
-  const sounds = [{ buffer: ba.sound, at: 0 }, { buffer: bv.sound, at: 0 },
+  const sounds = [{ buffer: ba.sound, at: da }, { buffer: bv.sound, at: dv },
     { buffer: fight.sound, at: n1 - 1 }, { buffer: home.sound, at: n1 + n2 - 1 }].filter((s) => s.buffer);
   return { meta: { ...ba.meta, winner: 'vorn' }, count: n1 + n2 + n3, sounds, draw };
 }

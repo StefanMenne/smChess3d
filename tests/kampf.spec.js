@@ -73,9 +73,9 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf je Paar (exd5)', 
   expect((await state(page)).live).toBe(31);
   await page.screenshot({ path: `${SHOTS}/kampf_4_video_mitte.png` });
   await step('videoEnde', 'kampf_5_video_letztes');
-  // bereit 57 (8 Bilder Übergang vom 3D-Studiobild + 49) + Kampf 120 + heim 72 Bilder (Leiche blendet während heim
-  // aus) -> letztes Bild 248
-  expect((await state(page)).frame).toBe(248);
+  // bereit 54 (Bauer blau: 8 Bilder Übergang vom 3D-Studiobild + 49, 3 ruhige gestrichen; Bauer rot 51 beginnt 3 Bilder
+  // später) + Kampf 120 + heim 72 Bilder (Leiche blendet während heim aus) -> letztes Bild 245
+  expect((await state(page)).frame).toBe(245);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger', 'kampf_6_nachher');
   expect((await state(page)).canvas).toBeNull();
@@ -290,7 +290,7 @@ test('Ritter: blaue Dame schlägt roten Turm in Sequenzen (Vorrang vor dem Kombi
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 100, null, { timeout: 30_000 });
   await page.screenshot({ path: `${SHOTS}/kampf_dame_turm.png` });
   await step('videoEnde');
-  // je Paar: bereit 57 (mit 8 Bildern Übergang) + Kampf 120 + heim 72 (letztes Bild 248); in Sequenzen: Segmente je 49 Bilder (ab dem zweiten
+  // je Paar: bereit 57 (Dame blau mit 8 Bildern Übergang, nichts gekürzt) + Kampf 120 + heim 72 (letztes Bild 248); in Sequenzen: Segmente je 49 Bilder (ab dem zweiten
   // ohne das erste) = 145, dann 19 Bilder Auflösen (letztes Bild 163)
   expect((await state(page)).frame).toBe(pair ? 248 : 163);
   await page.evaluate(() => window.chessApp.battleContinue());
