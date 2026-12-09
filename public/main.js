@@ -825,6 +825,9 @@ function setBattleScale(s) {
 const battleCanvas = document.createElement('canvas');
 const battleTexture = new THREE.CanvasTexture(battleCanvas);
 battleTexture.colorSpace = THREE.SRGBColorSpace;
+// ohne Mipmaps: sonst zeichnet das Verkleinern (1024 -> Videobereich) die Kämpfer weicher als die 3D-Figuren davor
+battleTexture.generateMipmaps = false;
+battleTexture.minFilter = THREE.LinearFilter;
 const battleQuad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
   map: battleTexture, transparent: true, toneMapped: false, depthTest: false, depthWrite: false,
   stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc }));
