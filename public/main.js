@@ -810,6 +810,14 @@ const battleRegion = (meta) => ({ frac: meta?.frac ?? BATTLE.frac, up: meta?.up 
 const battleFrames = new Map();   // Ordner -> Promise<{ frames: Image[], meta }>
 let battleShift = null;           // Bildverschiebung während der Kampfkamera (statt homeFit.shift)
 let battleScale = 1;              // Größe aller Figuren (BATTLE.shrink in der Kampfkamera)
+// Größe aller Figuren setzen; die Schatten blenden mit (Größe 1: volle Schatten, BATTLE.shrink: keine). Die Videos haben
+// keine Schatten: so verschwinden sie während der Kamerafahrt zum Kampf weich statt schlagartig beim Schnitt und
+// kommen bei der Rückfahrt ebenso weich wieder (alle Schatten, nicht nur die der Kämpfer: es gibt nur ein Schattenlicht)
+function setBattleScale(s) {
+  battleScale = s;
+  for (const p of livePieces) p.group.scale.setScalar(s);
+  sun.shadow.intensity = THREE.MathUtils.clamp((s - BATTLE.shrink) / (1 - BATTLE.shrink), 0, 1);
+}
 // Das Video wird in eine (nicht angezeigte) 2D-Leinwand zusammengesetzt und als Fläche ins WebGL-Bild gezeichnet:
 // erst das ganze Bild wie sonst (Schatten, AO, Toon unverändert), dann die Umrisse der Figuren VOR der Kampfreihe in
 // die Stencil-Maske, dann das Video nur außerhalb davon. So stehen die vorderen Reihen vor den Kämpfern, alles andere
@@ -1120,8 +1128,7 @@ function cameraMove(to, duration) {
     camera.position.lerpVectors(p0, to.pos, t);
     controls.target.lerpVectors(t0, to.target, t);
     battleShift = s0 + (to.shift - s0) * t;
-    battleScale = g0 + (to.scale - g0) * t;
-    for (const p of livePieces) p.group.scale.setScalar(battleScale);
+    setBattleScale(g0 + (to.scale - g0) * t);
     applyLensShift(renderer.domElement.clientWidth, renderer.domElement.clientHeight);
   });
 }
@@ -1708,8 +1715,7 @@ function newGame(fen, restore) {
   stopSounds();
   battleShift = null;
   battlePhase = null;
-  battleScale = 1;
-  for (const p of livePieces) p.group.scale.setScalar(1);
+  setBattleScale(1);
   hideBattle();
   controls.target.set(0, 0, 0);
   controls.enabled = true;
@@ -2030,6 +2036,7 @@ window.chessApp = {
       walking: !!p.fig.walk }),
     camera: camera.position.toArray(),
     opacity: battleQuad.material.opacity,
+    shadow: sun.shadow.intensity,   // Schattenstärke (blendet mit der Kamerafahrt aus und wieder ein)
     live: livePieces.size,   // Figuren in der Szene (das Opfer verschwindet erst nach der Überblendung)
     front: [...livePieces].filter((p) => p.group.layers.isEnabled(FRONT_LAYER)).map((p) => p.square), canvas: battleShown ? (() => {
     // Lage des Videos in Bildschirmkoordinaten wie getBoundingClientRect (früher ein eigenes Element)

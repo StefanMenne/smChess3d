@@ -45,7 +45,9 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf je Paar (exd5)', 
     await page.screenshot({ path: `${SHOTS}/${shot}.png` });
   };
   await step('bereit', 'kampf_2_vorher');
-  expect((await hoehe()) / h0).toBeCloseTo(0.9, 2);   // im Kampf alle Figuren auf 0,9 (BATTLE.shrink)
+  // im Kampf alle Figuren auf 0,9 (BATTLE.shrink; Idle atmet etwas, ±1 %)
+  expect(Math.abs((await hoehe()) / h0 - 0.9)).toBeLessThan(0.01);
+  expect((await state(page)).shadow).toBe(0);   // Schatten sind mit der Kamerafahrt ausgeblendet (Video hat keine)
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('video', 'kampf_3_video_erstes');
   // Video: das Feld liegt exakt in der Bildmitte, das Video sitzt über der Mitte; es blendet erst ein (Überblendung),
@@ -83,6 +85,7 @@ test('Ritter: weißer Bauer schlägt schwarzen Bauern im Kampf je Paar (exd5)', 
   expect(Math.cos(sieger.yaw - Math.PI)).toBeCloseTo(1, 4);
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().phase === null, null, { timeout: 15_000 });
+  expect((await state(page)).shadow).toBe(1);   // mit der Rückfahrt wieder volle Schatten
   // Haltepunkte aus: schlägt der Computer zurück, liefe sonst seine Kampfszene in den Haltepunkt und bliebe stehen
   await page.evaluate(() => window.chessApp.battleStepping(false));
   await page.waitForFunction(() => window.chessApp.isIdle() && window.chessApp.history().length === 2, null,
