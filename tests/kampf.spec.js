@@ -119,11 +119,18 @@ test('Ritter: Kamera frei drehbar, beim Zug zurück in die Startansicht und gesp
   const start = await cam();
   const away = (c) => Math.hypot(...c.pos.map((v, i) => v - start.pos[i]));
   expect(start.locked).toBe(false);
-  // mit der Maus drehen
+  // Ziehen mit der linken Maustaste dreht nicht (ein verrutschter Klick soll die Kamera nicht verstellen)
   await page.mouse.move(500, 450);
   await page.mouse.down();
   await page.mouse.move(700, 400, { steps: 10 });
   await page.mouse.up();
+  await page.waitForTimeout(1500);
+  expect(away(await cam())).toBeLessThan(0.01);
+  // mit der rechten Maustaste drehen
+  await page.mouse.move(500, 450);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(700, 400, { steps: 10 });
+  await page.mouse.up({ button: 'right' });
   await page.waitForTimeout(1500);
   const turned = await cam();
   expect(turned.home).toBe(false);
@@ -139,9 +146,9 @@ test('Ritter: Kamera frei drehbar, beim Zug zurück in die Startansicht und gesp
   // Mausrad und Ziehen ändern während des Zugs nichts
   await page.mouse.move(500, 450);
   await page.mouse.wheel(0, -600);
-  await page.mouse.down();
+  await page.mouse.down({ button: 'right' });
   await page.mouse.move(700, 400, { steps: 5 });
-  await page.mouse.up();
+  await page.mouse.up({ button: 'right' });
   await page.waitForTimeout(1500);
   expect(away(await cam())).toBeLessThan(0.01);
   // nach dem Zug (und der Antwort des Computers) wieder frei

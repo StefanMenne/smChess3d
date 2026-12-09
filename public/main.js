@@ -240,6 +240,9 @@ composer.addPass(gtao);
 composer.addPass(new OutputPass());
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
+// Drehen nur mit der rechten Maustaste (Mausrad: Abstand): mit der linken verstellte ein leicht verrutschter Klick
+// auf ein Feld die Kamera, und der Zug wartete dann auf die Rückfahrt in die Startansicht
+controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
 controls.enableDamping = true;
 controls.minDistance = 3;
 controls.maxDistance = 22;
