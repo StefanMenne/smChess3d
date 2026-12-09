@@ -1263,6 +1263,10 @@ async function playBattle(battleP, mover, victim, move, stale) {
   // drehen sich die Figuren in der Ecke erst in ihre Grundrichtung und danach schräg zum Gegner
   mover.fig.homeFacing = yawTowards(mine, theirs);
   victim.fig.homeFacing = yawTowards(theirs, mine);
+  // am Wegende gleich in die Studio-Pose (Idle bei Zeit 0, angehalten) überblenden, während der Drehung zum Gegner,
+  // statt erst danach (spart die Wartezeit vor dem Schnitt)
+  mover.fig.endPose = BATTLE.pose;
+  victim.fig.endPose = BATTLE.pose;
   // Beide laufen gleichzeitig los (jede dreht sich erst auf der Stelle, läuft, dreht sich in der Ecke zum Gegner);
   // das Video beginnt erst, wenn beide fertig gedreht stehen (sonst Sprung zum Startbild)
   const [battle] = await Promise.all([
@@ -1272,11 +1276,14 @@ async function playBattle(battleP, mover, victim, move, stale) {
     cameraMove(view, Math.max(BATTLE.zoom, mover.fig.travelTime(path))),
   ]);
   if (stale()) return;
-  // beide weich in die Studio-Pose (Idle bei Zeit 0, wie die Vorlagen der Videos), sonst springen Umhang und Körper
-  // beim Schnitt zum ersten Videobild
-  mover.fig.studioPose(BATTLE.pose);
-  victim.fig.studioPose(BATTLE.pose);
-  await wait(BATTLE.pose * 1000 + 100);
+  // beide weich in der Studio-Pose (Idle bei Zeit 0, wie die Vorlagen der Videos), sonst springen Umhang und Körper
+  // beim Schnitt zum ersten Videobild. Die Überblendung beginnt schon am Wegende (endPose, während der Drehung); wer
+  // keinen Weg hatte, beginnt jetzt. Gewartet wird nur noch, bis sie bei beiden fertig ist
+  for (const f of [mover.fig, victim.fig]) {
+    f.endPose = null;
+    if (f.anim !== 'IdlePose') f.studioPose(BATTLE.pose);
+  }
+  await Promise.all([mover.fig.poseReady(BATTLE.pose + 0.05), victim.fig.poseReady(BATTLE.pose + 0.05)]);
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;

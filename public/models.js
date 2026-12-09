@@ -148,6 +148,9 @@ export class ModelFigure {
     this.events = [];
     this.gaitTime = null;
     this.settlers = [];   // warten auf settle(): Weg zu Ende und in Grundrichtung gedreht
+    this.endPose = null;  // Überblendzeit: am Wegende statt Idle in die Studio-Pose (Kampf, während der letzten Drehung)
+    this.poseTime = null; // Sekunden seit Beginn der Überblendung in die Studio-Pose
+    this.poseWaiters = [];
     this.play('Idle', { randomStart: true });
   }
 
@@ -174,7 +177,8 @@ export class ModelFigure {
    */
   studioPose(fade = FADE) {
     const clip = this.model.clips.Idle;
-    if (!clip) return;
+    this.poseTime = 0;
+    if (!clip) { this.poseTime = Infinity; return; }
     const pose = this.actions.IdlePose ||= this.mixer.clipAction(clip.clone());
     pose.reset();
     pose.play();
@@ -182,6 +186,12 @@ export class ModelFigure {
     const prev = this.anim && this.actions[this.anim];
     if (prev && prev !== pose) pose.crossFadeFrom(prev, fade, false);
     this.anim = 'IdlePose';
+  }
+
+  /** Erfüllt sich, sobald die Figur seit mindestens seconds in der Studio-Pose überblendet (bzw. dort steht). */
+  poseReady(seconds) {
+    if (this.anim === 'IdlePose' && this.poseTime >= seconds) return Promise.resolve();
+    return new Promise((resolve) => this.poseWaiters.push({ seconds, resolve }));
   }
 
   /** Läuft geradeaus zum Ziel. */
@@ -311,6 +321,10 @@ export class ModelFigure {
 
   update(dt) {
     this.mixer.update(dt);
+    if (this.anim === 'IdlePose' && this.poseTime !== null) {
+      this.poseTime += dt;
+      this.poseWaiters = this.poseWaiters.filter((w) => (this.poseTime >= w.seconds ? (w.resolve(), false) : true));
+    }
     this.detectSteps();
     const w = this.walk;
     // Blickrichtung: unterwegs in Laufrichtung, sonst die Grundrichtung; weich nachgeführt. Starre Figuren
@@ -360,7 +374,9 @@ export class ModelFigure {
     }
     this.events.push('end');
     if (this.model.rigid) this.rigidMotion(null);
-    this.play('idle');
+    if (this.endPose !== null) this.studioPose(this.endPose);   // Kampf: schon während der letzten Drehung
+    else this.play('idle');
+    this.endPose = null;
     w.done();
   }
 
