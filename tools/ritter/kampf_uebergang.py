@@ -20,6 +20,20 @@ import numpy as np
 from PIL import Image
 
 
+def uebergang_bilder(src, v0, n):
+    """n Bilder (RGBA float 0..1, gerades Alpha) vom Studiobild src weich auf das Videobild v0."""
+    pm = lambda x: np.dstack([x[..., :3] * x[..., 3:], x[..., 3:]])   # noqa: E731
+    out = []
+    for k in range(n):
+        t = k / n
+        w = 1 - t * t * (3 - 2 * t)   # 1 bei Bild 0 (= 3D), weich gegen 0 zum Videobild 0 hin
+        o = w * pm(src) + (1 - w) * pm(v0)
+        a = o[..., 3:]
+        rgb = np.where(a > 1e-4, o[..., :3] / np.maximum(a, 1e-4), 0)
+        out.append(np.dstack([rgb, a]))
+    return out
+
+
 def main():
     out, studio = sys.argv[1], sys.argv[2]
     n = int(sys.argv[3]) if len(sys.argv) > 3 else 8
@@ -31,18 +45,11 @@ def main():
     frames, size, fps = meta['frames'], meta['size'], meta['fps']
     src = np.asarray(Image.open(studio).convert('RGBA').resize((size, size), Image.LANCZOS)).astype(float) / 255
     v0 = np.asarray(Image.open(os.path.join(out, '000.webp')).convert('RGBA')).astype(float) / 255
-    pm = lambda x: np.dstack([x[..., :3] * x[..., 3:], x[..., 3:]])   # noqa: E731
     for i in range(frames - 1, -1, -1):   # bisherige Bilder nach hinten
         os.rename(os.path.join(out, f'{i:03d}.webp'), os.path.join(out, f'{i + n:03d}.webp'))
     with tempfile.TemporaryDirectory() as tmp:
-        for k in range(n):
-            t = k / n
-            w = 1 - t * t * (3 - 2 * t)   # 1 bei Bild 0 (= 3D), weich gegen 0 zum Videobild 0 hin
-            o = w * pm(src) + (1 - w) * pm(v0)
-            a = o[..., 3:]
-            rgb = np.where(a > 1e-4, o[..., :3] / np.maximum(a, 1e-4), 0)
-            Image.fromarray((np.dstack([rgb, a]) * 255 + 0.5).clip(0, 255).astype(np.uint8), 'RGBA').save(
-                os.path.join(tmp, f'{k:03d}.png'))
+        for k, f in enumerate(uebergang_bilder(src, v0, n)):
+            Image.fromarray((f * 255 + 0.5).clip(0, 255).astype(np.uint8), 'RGBA').save(os.path.join(tmp, f'{k:03d}.png'))
         subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-start_number', '0', '-i', os.path.join(tmp, '%03d.png'),
                         '-frames:v', str(n), '-vf', 'format=rgba', '-c:v', 'libwebp', '-quality', '82',
                         '-pix_fmt', 'yuva420p', '-start_number', '0', '-f', 'image2', os.path.join(out, '%03d.webp')],
