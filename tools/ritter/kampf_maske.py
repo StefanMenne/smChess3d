@@ -3,7 +3,7 @@
 Rechtecks um die Figur aus Bild 0 (plus Rand) durchsichtig. Für Dinge, die LTX von außen hereinfliegen lässt, solange
 die Figur noch stillsteht (roter Turm: Stein fliegt in Bild 2–7 von links unten herein).
 
-    python3 tools/ritter/kampf_maske.py public/assets/sets/ritter/kampf/angriff/turm_schwarz 1 7 8 7
+    python3 tools/ritter/kampf_maske.py <kampf-ordner> 1 7 8 7   (damals kampf/angriff/turm_schwarz, gelöscht am 10.12.)
 
 Optionales 5. Argument halten: ab diesem Bild bis bis wird das vorige (gewischte) Bild wiederholt – für Bilder, in
 denen das Fremde schon in das Rechteck ragt (roter Turm: Bild 7, der Stein wäre sonst gerade abgeschnitten).

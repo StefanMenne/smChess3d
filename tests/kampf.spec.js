@@ -256,7 +256,7 @@ test('Ritter: Damen schlagen Bauern mit Zauberblitz, beide Farben (beide Seiten)
   expect(errors).toEqual([]);
 });
 
-test('Ritter: blaue Dame schlägt roten Turm in Sequenzen (Vorrang vor dem Kombi-Video), endet mit der Dame in der Mitte (Dxe5)', async ({ page }) => {
+test('Ritter: blaue Dame schlägt roten Turm (Kampf je Paar), endet mit der Dame in der Mitte (Dxe5)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -284,15 +284,13 @@ test('Ritter: blaue Dame schlägt roten Turm in Sequenzen (Vorrang vor dem Kombi
   expect(s.frame).toBe(0);
   await page.evaluate(() => window.chessApp.battleContinue());
   await page.waitForFunction(() => window.chessApp.battleState().frame > 0, null, { timeout: 30_000 });
-  // Kampf je Paar (4 Töne) oder noch in Sequenzen (6 Töne), je nachdem ob das Paar schon eingebaut ist
-  const pair = (await state(page)).sounds === 4;
-  if (!pair) expect((await state(page)).sounds).toBe(6);
+  // Kampf je Paar: 4 Töne (bereit beider, Kampf, heim)
+  expect((await state(page)).sounds).toBe(4);
   await page.waitForFunction(() => window.chessApp.battleState().frame >= 100, null, { timeout: 30_000 });
   await page.screenshot({ path: `${SHOTS}/kampf_dame_turm.png` });
   await step('videoEnde');
-  // je Paar: bereit 57 (Dame blau mit 8 Bildern Übergang, nichts gekürzt) + Kampf 120 + heim 72 (letztes Bild 248); in Sequenzen: Segmente je 49 Bilder (ab dem zweiten
-  // ohne das erste) = 145, dann 19 Bilder Auflösen (letztes Bild 163)
-  expect((await state(page)).frame).toBe(pair ? 248 : 163);
+  // bereit 57 (Dame blau mit 8 Bildern Übergang, nichts gekürzt) + Kampf 120 + heim 72 (letztes Bild 248)
+  expect((await state(page)).frame).toBe(248);
   await page.evaluate(() => window.chessApp.battleContinue());
   await step('sieger');
   // meta.winner 'vorn': die Dame steht in der Feldmitte und schaut schon in ihre Grundrichtung (Weiß: π)

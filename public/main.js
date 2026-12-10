@@ -66,10 +66,8 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //              als Anteile des Clips; vorwärts nur in der Flugphase)
 //   fixedView: während eines Zugs fährt die Kamera in die Startansicht und ist bis zum Ende des Zugs gesperrt
 //              (nötig für die Kampfszenen); dazwischen frei drehbar
-//   battles:   Kampfvideos beim Schlagen, je Paar ein Video (siehe Abschnitt Kampfszenen)
-//   sequences: Kampf aus Segmenten je Figur (Farbe+Art -> Ordner), hat Vorrang, wenn beide Kämpfer welche haben
-//   attacks, deaths: getrennte Angriffs- und Sterbevideos je Figur (Farbe+Art), werden zusammengesetzt; ein Paar in
-//              battles hat Vorrang
+//   sequences: je Figur (Farbe+Art) ein Ordner mit den Videos bereit und heim für die Kampfszenen
+//   pairs:     Kampfvideos beim Schlagen, je Paar (Angreifer-Opfer) ein Ordner (siehe Abschnitt Kampfszenen)
 //   offset:    je Modell (Datei ohne .glb) Versatz auf dem Feld als Anteil der Figurenhöhe: back = nach hinten (gegen
 //              die Blickrichtung), down = ins Brett (Sohlen auf das Brett, wenn eine Stange tiefer reicht),
 //              side = Fußpunkt zur linken Hand der Figur (Modell +X; negativ schiebt die Figur nach links),
@@ -83,9 +81,6 @@ const PIECE_HEIGHT = { bauer: 1.35, laeufer: 1.7, dame: 1.8, koenig: 1.9, spring
 //   heights:   Höhe je Modell (Datei ohne .glb -> Feldbreiten), wenn sich die Farben unterscheiden (Ritter-König)
 //   fallback:  Satz im Aufbau: Modelle, die in heights fehlen, kommen als Platzhalter aus diesem Satz (mit dessen
 //              Einstellungen)
-// Ordner eines Kampfvideos im Ritter-Satz: kampf/<angriff|tod>/<art>_<weiss|schwarz>
-const battleDir = (kind, code) => `assets/sets/ritter/kampf/${kind}/${
-  { p: 'bauer', n: 'springer', b: 'laeufer', r: 'turm', q: 'dame', k: 'koenig' }[code[1]]}_${code[0] === 'w' ? 'weiss' : 'schwarz'}`;
 const soundList = (name, n) => Array.from({ length: n }, (_, i) => `${name}_${i + 1}.mp3`);   // Varianten eines Geräuschs
 const PIECE_SET_LOOK = {
   // Schnitzfiguren: Weiß Esche, Schwarz Nussbaum; Bewegungen aus tools/anim_figur.py, Turm aus tools/rig_turm.py
@@ -126,17 +121,8 @@ const PIECE_SET_LOOK = {
     sounds: { dir: 'assets/sets/ritter/ton', gain: 0.35,
       step: { default: Array.from({ length: 11 }, (_, i) => `schritt_${i + 1}.m4a`) },
       roll: { r: 'rollen.m4a' }, rate: { p: 1.08, q: 1.05, k: 0.9 } },
-    // Kampfszenen wie in Battle Chess: Angriffs- und Sterbevideos (Farbe+Art -> Ordner mit Einzelbildern)
-    // Schlagen mit Kampfvideo nur, wenn es Angriff des Schlagenden und Tod des Geschlagenen gibt
-    attacks: Object.fromEntries(['p', 'n', 'b', 'r', 'q', 'k'].flatMap((t) => ['w' + t, 'b' + t])
-      .map((c) => [c, battleDir('angriff', c)])),
-    deaths: Object.fromEntries(['p', 'n', 'b', 'r', 'q'].flatMap((t) => ['w' + t, 'b' + t])
-      .map((c) => [c, battleDir('tod', c)])),
-    // Kombi-Videos (Angreifer und Opfer in einem Video, echter Kontakt; das Opfer liegt am Ende tot in seiner Ecke und
-    // verschwindet mit dem Ausblenden, meta.fadeOut)
-    battles: { 'wq-br': 'assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz' },
-    // Kampf in Sequenzen (Vorrang vor battles, attacks/deaths), wenn beide Kämpfer welche haben: je Figur (Aussehen +
-    // Art) ein Ordner mit den Segmenten bereit, angreifen, verteidigen, zurueck, tod (siehe sequenceBattle)
+    // Kampfszenen wie in Battle Chess: je Figur (Aussehen + Art) ein Ordner mit bereit (vom Studio-Bild in die
+    // Kampfhaltung) und heim (Sieger geht in die Feldmitte)
     sequences: { wp: 'assets/sets/ritter/kampf/sequenz/bauer_weiss',
       bp: 'assets/sets/ritter/kampf/sequenz/bauer_schwarz',
       wn: 'assets/sets/ritter/kampf/sequenz/springer_weiss',
@@ -147,12 +133,12 @@ const PIECE_SET_LOOK = {
       bq: 'assets/sets/ritter/kampf/sequenz/dame_schwarz',
       wr: 'assets/sets/ritter/kampf/sequenz/turm_weiss',
       br: 'assets/sets/ritter/kampf/sequenz/turm_schwarz',
-      // König: nur Angriff (bereit, angreifen, zurueck), er wird nie geschlagen
+      // König: wird nie geschlagen, braucht bereit und heim aber als Angreifer
       wk: 'assets/sets/ritter/kampf/sequenz/koenig_weiss',
       bk: 'assets/sets/ritter/kampf/sequenz/koenig_schwarz' },
-    // Kampf je Paar (Vorrang vor allem anderen, siehe pairBattle): Ordner <dir>/<Angreifer>-<Opfer> (Aussehen + Art,
-    // z. B. wp-bn) mit dem Kampfvideo und leiche/ (Standbild des Verlierers); bereit und heim (Sieger geht vom
-    // Ruhepunkt in die Mitte) kommen aus den sequences-Ordnern. have: die eingebauten Paare
+    // Kampf je Paar (siehe pairBattle): Ordner <dir>/<Angreifer>-<Opfer> (Aussehen + Art, z. B. wp-bn) mit dem
+    // Kampfvideo und leiche/ (Standbild des Verlierers); bereit und heim (Sieger geht vom Ruhepunkt in die Mitte)
+    // kommen aus den sequences-Ordnern. have: die eingebauten Paare (alle 60, der König wird nie geschlagen)
     pairs: { dir: 'assets/sets/ritter/kampf/paare', have: new Set(['bb-wb', 'bb-wn', 'bb-wp', 'bb-wq', 'bb-wr', 'bk-wb', 'bk-wn', 'bk-wp', 'bk-wq', 'bk-wr', 'bn-wb', 'bn-wn', 'bn-wp', 'bn-wq', 'bn-wr', 'bp-wb', 'bp-wn', 'bp-wp', 'bp-wq', 'bp-wr', 'bq-wb', 'bq-wn', 'bq-wp', 'bq-wq', 'bq-wr', 'br-wb', 'br-wn', 'br-wp', 'br-wq', 'br-wr', 'wb-bb', 'wb-bn', 'wb-bp', 'wb-bq', 'wb-br', 'wk-bb', 'wk-bn', 'wk-bp', 'wk-bq', 'wk-br', 'wn-bb', 'wn-bn', 'wn-bp', 'wn-bq', 'wn-br', 'wp-bb', 'wp-bn', 'wp-bp', 'wp-bq', 'wp-br', 'wq-bb', 'wq-bn', 'wq-bp', 'wq-bq', 'wq-br', 'wr-bb', 'wr-bn', 'wr-bp', 'wr-bq', 'wr-br']) } },
 };
 
@@ -799,9 +785,7 @@ const BATTLE = {
   shrink: 0.9,     // alle Figuren während der Kampfkamera auf diese Größe (Platz auf dem Feld), sanft mit der Kamerafahrt
   zoom: 1.1,       // s Kamerafahrt hin bzw. zurück
   fps: 24,
-  fade: 12,        // Bilder, über die das Opfer am Ende seines Sterbevideos ausgeblendet wird
   pose: 0.4,   // s Überblenden beider Kämpfer in die Studio-Pose (Idle bei Zeit 0) vor dem Schnitt zum Video
-  dissolve: 0.8,   // s Ausblenden des Verteidigers am Ende eines Kampfs in Sequenzen (der Angreifer steht still)
   xfade: 0.3,      // s Ausblenden des Videos über dem 3D-Sieger am Ende (kleine Unterschiede fallen nicht auf)
   // Am Anfang wird hart auf das erste Bild geschnitten: es ist genau die Studio-Figur. Ein Video mit nachbearbeitetem
   // Startbild (Kombi-Videos, veredelt) bringt meta.xfadeIn mit: dann blendet sein erstes Bild STEHEND über die
@@ -842,20 +826,13 @@ const frontMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: f
   stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
 let battleShown = null;   // { meta, rect } während das Video läuft
 
-// Kampfszene als Bildfolge: { meta: { size, fps }, count, draw(g, i) }. Entweder ein Video je Paar (battles) oder ein
-// Angriffsvideo und ein Sterbevideo (attacks, deaths), zusammengesetzt: das Sterbevideo startet so, dass sein
-// Reaktionsbild (meta.react) auf das Trefferbild des Angriffs (meta.hit) fällt; davor steht das Opfer als erstes
-// Bild da (genau die Figur aus dem Studio). Zum Schluss wird es ausgeblendet (BATTLE.fade Bilder). Weiß steht vorn
-// links und wird immer über Schwarz gezeichnet.
-// Ordner der Bildfolgen eines Kampfs (ein Kombi-Video oder Angriff + Tod)
+// Kampfszene als Bildfolge: { meta: { size, fps }, count, sounds, draw(g, i) }, je Paar aus bereit, Kampf, heim und
+// Leiche zusammengesetzt (pairBattle). Ordner der Bildfolgen eines Kampfs:
 function battleDirs(mover, victim) {
   const look = PIECE_SET_LOOK[choice.figuren];
   const a = `${mover.look}${mover.type}`;
   const v = `${victim.look}${victim.type}`;
-  if (look.pairs?.have.has(`${a}-${v}`)) return pairDirs(look.sequences[a], look.sequences[v], `${look.pairs.dir}/${a}-${v}`);
-  if (look.sequences?.[a] && look.sequences?.[v]) return sequenceDirs(look.sequences[a], look.sequences[v]);
-  const pair = look.battles?.[`${a}-${v}`];
-  return (pair ? [pair] : [look.attacks?.[a], look.deaths?.[v]]).filter(Boolean);
+  return look.pairs?.have.has(`${a}-${v}`) ? pairDirs(look.sequences[a], look.sequences[v], `${look.pairs.dir}/${a}-${v}`) : [];
 }
 
 function battleFor(mover, victim) {
@@ -863,82 +840,8 @@ function battleFor(mover, victim) {
   // Videos nach Aussehen (w = Blau, b = Rot), nicht nach Schachfarbe
   const a = `${mover.look}${mover.type}`;
   const v = `${victim.look}${victim.type}`;
-  if (look.pairs?.have.has(`${a}-${v}`)) {
-    return pairBattle(look.sequences[a], look.sequences[v], `${look.pairs.dir}/${a}-${v}`, mover);
-  }
-  if (look.sequences?.[a] && look.sequences?.[v]) return sequenceBattle(look.sequences[a], look.sequences[v], mover);
-  const pair = look.battles?.[`${a}-${v}`];
-  if (pair) {
-    return loadBattle(pair).then(({ frames, meta, sound }) => ({ meta, count: frames.length,
-      sounds: [{ buffer: sound, at: 0 }],
-      draw: (g, i) => g.drawImage(frames[i], 0, 0, g.canvas.width, g.canvas.height) }));
-  }
-  const ad = look.attacks?.[a];
-  const vd = look.deaths?.[v];
-  if (!ad || !vd) return null;
-  return Promise.all([loadBattle(ad), loadBattle(vd)]).then(([atk, die]) => {
-    // Bild, bei dem das Sterbevideo beginnt; reagiert das Opfer später als der Angriff trifft, wartet der Angreifer
-    // so lange auf seinem ersten Bild (sonst begänne das Sterbevideo mitten drin, mit einem Sprung)
-    const wait = Math.max(0, (die.meta.react ?? 0) - atk.meta.hit);
-    const start = atk.meta.hit - (die.meta.react ?? 0) + wait;
-    const n = die.frames.length;
-    const drawVictim = (g, i) => {
-      const j = Math.max(0, i - start);
-      if (j >= n) return;
-      g.globalAlpha = Math.min(1, (n - j) / BATTLE.fade);
-      g.drawImage(die.frames[j], 0, 0, g.canvas.width, g.canvas.height);
-      g.globalAlpha = 1;
-    };
-    const drawAttacker = (g, i) => g.drawImage(atk.frames[Math.min(Math.max(0, i - wait), atk.frames.length - 1)], 0, 0,
-      g.canvas.width, g.canvas.height);
-    const order = mover.look === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
-    return { meta: atk.meta, count: Math.max(atk.frames.length + wait, start + n),
-      sounds: [{ buffer: atk.sound, at: wait }, { buffer: die.sound, at: start }],
-      draw: (g, i) => order.forEach((d) => d(g, i)) };
-  });
-}
-
-// Kampf in Sequenzen: Angreifer und Verteidiger sind getrennte Bildfolgen und laufen parallel, Segment für Segment
-// gleichzeitig (das kürzere hält sein letztes Bild, bis das längere fertig ist):
-//   1. Gehen in die Ecken (3D, wie immer; Blau vorn links, Rot hinten rechts)
-//   2. bereit       / bereit:      vom Studio-Bild (= 3D-Figur in ihrer Ecke) in die Kampfhaltung (HQ-Bild); je Figur
-//                                  ein Video, für Angriff und Verteidigung dasselbe
-//   3. angreifen    / verteidigen: Stoß bzw. getroffen, der Treffer fällt bei beiden auf das Segmentende
-//   4. zurueck      / tod:         der Angreifer geht in die Feldmitte und endet als Studio-Bild (Blick in die
-//                                  Grundrichtung, = 3D danach, meta.winner 'vorn'), der Verteidiger stirbt
-//   5. Auflösen: das letzte Bild des Verteidigers blendet aus (BATTLE.dissolve s), der Angreifer steht still
-// Ab Segment 2 entfällt das erste Bild (= letztes Bild des vorigen Segments)
-const ATTACK_SEQ = ['bereit', 'angreifen', 'zurueck'];
-const DEFEND_SEQ = ['bereit', 'verteidigen', 'tod'];
-const sequenceDirs = (a, v) => [...ATTACK_SEQ.map((s) => `${a}/${s}`), ...DEFEND_SEQ.map((s) => `${v}/${s}`)];
-async function sequenceBattle(a, v, mover) {
-  const segs = await Promise.all(sequenceDirs(a, v).map(loadBattle));
-  const tracks = [[], []];   // Bilder Angreifer, Verteidiger
-  const sounds = [];
-  let n = 0;
-  for (let i = 0; i < ATTACK_SEQ.length; i++) {
-    const pair = [segs[i], segs[ATTACK_SEQ.length + i]];
-    const skip = i ? 1 : 0;
-    const len = Math.max(...pair.map((s) => s.frames.length)) - skip;
-    pair.forEach((seg, r) => {
-      // bereit (erstes Segment): das kürzere beginnt später (steht auf seinem ersten Bild), beide enden zusammen
-      const late = i ? 0 : len - seg.frames.length;
-      for (let k = 0; k < len; k++) tracks[r].push(seg.frames[Math.max(0, Math.min(k - late + skip, seg.frames.length - 1))]);
-      if (seg.sound) sounds.push({ buffer: seg.sound, at: n - skip + late });
-    });
-    n += len;
-  }
-  const meta = { ...segs[0].meta, winner: 'vorn' };
-  const fade = Math.round(BATTLE.dissolve * (meta.fps ?? BATTLE.fps));
-  const drawAttacker = (g, i) => g.drawImage(tracks[0][Math.min(i, n - 1)], 0, 0, g.canvas.width, g.canvas.height);
-  const drawVictim = (g, i) => {
-    if (i >= n + fade) return;
-    g.globalAlpha = i < n ? 1 : 1 - (i - n + 1) / fade;
-    g.drawImage(tracks[1][Math.min(i, n - 1)], 0, 0, g.canvas.width, g.canvas.height);
-    g.globalAlpha = 1;
-  };
-  const order = mover.look === 'w' ? [drawVictim, drawAttacker] : [drawAttacker, drawVictim];
-  return { meta, count: n + fade, sounds, draw: (g, i) => order.forEach((d) => d(g, i)) };
+  if (!look.pairs?.have.has(`${a}-${v}`)) return null;
+  return pairBattle(look.sequences[a], look.sequences[v], `${look.pairs.dir}/${a}-${v}`, mover);
 }
 
 // Kampf je Paar (Kombi-Konzept, konzepte/ritter/kampf/sequenz/VERFAHREN.md):

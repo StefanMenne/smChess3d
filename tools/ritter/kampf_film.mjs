@@ -2,7 +2,7 @@
 // 32 ms, nach jedem ein Screenshot des Spielbilds; Echtzeit-Mitschnitt schafft headless nur wenige Bilder/s):
 //   node tools/ritter/kampf_film.mjs <ziel-ordner> <fen> <von> <nach> <kampf-ordner>
 // z. B. node tools/ritter/kampf_film.mjs /tmp/film '5rk1/pp1b1ppp/2n5/4r3/8/2QB1N2/P4PPP/5RK1 w - - 0 1' c3 e5 \
-//         public/assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz
+//         public/assets/sets/ritter/kampf/paare/wq-br
 // -> <ziel>/bilder/00000.jpg … (31,25 fps), <ziel>/info.json (Beginn des Kampfvideos in s, Ton). Den Film setzt
 //    tools/ritter/kampf_film.sh daraus zusammen. Beide Seiten zieht das Skript selbst (kein Computerzug).
 // LABEL=1: hinten an jeden Dateinamen, was gerade passiert (Zeit, Phase, gehen/drehen/stehen beider Kämpfer bzw.
