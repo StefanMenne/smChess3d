@@ -148,3 +148,33 @@ Läufer HD (6.12.): Schafe (weiss/laeufer/image_2402, karamell_rosa/laeufer/imag
 Nahaufnahme zoom 1.8 d0.7 `--cons 0.8`. Weiß: Mintstich der Körperwolle danach in der Textur neutralisiert (S<0.16, G≥R).
 Kandidaten mit Knopf auf dem Hinterteil, Löchern in der Mitra oder Magenta-Mitra verworfen. Rig wie bisher
 `rig_quadruped --landmarks sheep --walk 0.5 --stride 25 --knee 40 --height 1.0`, im Spiel seit 6.12.
+
+Bauer HD (6.12.): Hasen (weiss/bauer/image_2103, karamell_rosa/bauer/image_4106), Arbeitsstand
+`konzepte/tiere_neu/3d/bauer_hd/`. `prep.py --yaw 35 --faces 30000`; Karamell `farbton.py --h 33,62 --smin 0.35 --to-h 28
+--sfac 1.0 --vfac 0.95`. Kopf `region --z -0.075 --radius 0.6`, Gesicht `uv_rescale --share 0.25` (6 % → 15 %).
+texture-refine: Körper 832x1216 `--frame figure` d0.8 bei 40/10, 320/10, 100/10, 260/10, 175/10, 215/10 (Rücken mit
+„No face“, Schal „only where image 1 shows it“); Kopf 30/0 d1.0, 330/0 d0.85, 100/0 und 260/5 d0.8, 175/10 d0.85;
+Nahaufnahme zoom 1.8 `--center 420,700` d0.7 `--cons 0.8`. Weiß: gemalte Schalenden auf dem Bauch durch Rückkopieren
+des Renders entfernt; bläuliche Weißtöne danach in der Textur warm-neutral gemacht (Mint-Schal ausgenommen).
+Rig wie README `rig_biped --landmarks rabbit --mode hop --walk 0.6 --height 0.62`, im Spiel seit 6.12.
+
+Dame HD (6.12.): Giraffen (weiss/dame/image_2501, karamell_rosa/dame/image_4501), Arbeitsstand
+`konzepte/tiere_neu/3d/dame_hd/`. `prep.py --yaw 30 --faces 30000`. Karamell an die anderen Karamellfiguren angeglichen:
+`farbton.py --h 22,34 --smin 0.45 --vmax 0.85 --to-h 27 --vfac 1.18`, beige Flecken rosa `--h 30,40 --smin 0.18 --smax 0.42
+--vmin 0.75 --vmax 1 --to-h 352 --sfac 0.95`. Kopf `region --z 0.03 --radius 0.4` (hat schon ~2150² Texel, kein uv_rescale).
+texture-refine: Körper 1024² `--frame figure` d0.8 bei 40/10, 320/10, 100/10, 260/10, 175/10, 215/10, 20/55; Kopf 30/0
+(d1.0 verschob Augen und Krone bei Weiß, daher d0.85), 330/0 d0.85, 100/0 und 260/5 d0.8, 175/15 d0.85; Nahaufnahme
+zoom 1.8 d0.7 `--cons 0.8`. Karamell nach dem Körper: beige Fleckränder in der Textur durch Karamell ersetzt, am Kopf
+beige → Fleckrosa, gesprenkelte Kopfflecken per Median geglättet. Rig wie README
+`rig_quadruped --landmarks giraffe --walk 0.6 --stride 25 --knee 40 --height 1.38`, im Spiel seit 6.12.
+
+König HD (6.12.): Elefanten (weiss/koenig/image_2603, karamell_rosa/koenig/image_4601), Arbeitsstand
+`konzepte/tiere_neu/3d/koenig_hd/`. `prep.py --yaw 28 --faces 30000`. Farben: Weiß Krone `farbton.py --h 30,58 --smin 0.2
+--smax 0.6 --vmin 0.6 --to-h 44 --sfac 1.6 --vfac 0.95`; Karamell Umhang `--h 340,360` und `--h 0,8` je `--smin 0.7 --to-h 332
+--sfac 0.9`, Krone `--h 36,58 --smin 0.2 --smax 0.6 --vmin 0.7 --to-h 44 --sfac 1.6 --vfac 0.95`, Haut an die anderen
+Karamellfiguren angeglichen `--h 14,27 --smin 0.5 --vmax 0.8 --to-h 27 --sfac 0.9 --vfac 1.17`. Kopf `region --z -0.06
+--radius 0.6` (~2100² Texel, kein uv_rescale). texture-refine: Körper 832x1216 `--frame figure` d0.8 bei 40/10, 320/10,
+100/10, 260/10, 175/10, 215/10, 20/55 (1024²); Kopf 1024² 30/0 (Weiß d0.85, Karamell d0.95), 330/0 d0.85, 100/0 und 260/5
+d0.8, 175/15 d0.85 Rückenprompt, Projektion `--cons 0.8`; Nahaufnahme zoom 1.8 (Weiß d0.7, Karamell d0.75, glättet die
+Flecken auf der Karamellhaut). Rig wie README `rig_biped --landmarks elephant --mode walk --walk 0.6 --height 1.03`,
+im Spiel seit 6.12.
