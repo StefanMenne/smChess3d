@@ -983,7 +983,8 @@ async function pairBattle(a, v, p, mover) {
   };
   const sounds = [{ buffer: ba.sound, at: da }, { buffer: bv.sound, at: dv },
     { buffer: fight.sound, at: n1 - 1 }, { buffer: home.sound, at: n1 + n2 - 1 }].filter((s) => s.buffer);
-  return { meta: { ...ba.meta, winner: 'vorn' }, count: n1 + n2 + n3, sounds, draw };
+  const segment = (i) => (i < n1 ? 'bereit' : i < n1 + n2 ? 'kampf' : 'heim');   // Test/Film: Teil zu Bild i
+  return { meta: { ...ba.meta, winner: 'vorn' }, count: n1 + n2 + n3, sounds, draw, segment };
 }
 
 function loadBattle(dir) {
@@ -1265,6 +1266,8 @@ async function playBattle(battleP, mover, victim, move, stale) {
   const path = movePath(move.piece, mover.group.position.clone(), centre, mover.fig.model);
   path[path.length - 1] = mine;
   battlePhase = 'anlauf';
+  battleLoading = true;
+  battleP.then(() => { battleLoading = false; }, () => { battleLoading = false; });
   battleWinner = mover;
   battleVictim = victim;
   const view = { ...battleView(move.to), shift: 0, scale: BATTLE.shrink };
@@ -1292,7 +1295,9 @@ async function playBattle(battleP, mover, victim, move, stale) {
     f.endPose = null;
     if (f.anim !== 'IdlePose') f.studioPose(BATTLE.pose);
   }
+  battlePose = true;
   await Promise.all([mover.fig.poseReady(BATTLE.pose + 0.05), victim.fig.poseReady(BATTLE.pose + 0.05)]);
+  battlePose = false;
   if (stale()) return;
   await checkpoint('bereit');
   if (stale()) return;
@@ -1345,6 +1350,8 @@ async function playBattle(battleP, mover, victim, move, stale) {
 }
 let battleWinner = null;   // Test: Figur des Angreifers im laufenden bzw. letzten Kampf
 let battleVictim = null;   // Test: Figur des Opfers
+let battleLoading = false;   // Test/Film: Kampfbilder werden noch geladen
+let battlePose = false;   // Test/Film: Überblendung in die Studio-Pose läuft
 let battlePhase = null;   // Test: 'anlauf', 'bereit', 'video', 'videoEnde', 'sieger', 'mitte', 'zurueck'
 
 // Studio für die Videovorlagen: Szene ohne Brett vor einfarbigem Hintergrund, Kampfkamera (quadratischer Ausschnitt wie
@@ -2048,7 +2055,8 @@ window.chessApp = {
   battleRect: (meta) => battleRect(meta, renderer.domElement.clientWidth, renderer.domElement.clientHeight),
   // Test/Doku: bestimmtes Bild der laufenden Kampfszene zeigen (während sie am Haltepunkt 'video' wartet)
   battleDrawFrame: (i) => currentBattle && drawFrame(currentBattle, Math.min(i, currentBattle.count - 1)),
-  battleState: () => ({ phase: battlePhase, frame: battleFrame, sounds: battleVoices.length, cached: battleFrames.size,
+  battleState: () => ({ phase: battlePhase, frame: battleFrame, loading: battleLoading, pose: battlePose,
+    segment: currentBattle?.segment?.(battleFrame), sounds: battleVoices.length, cached: battleFrames.size,
     winner: battleWinner?.group.position.toArray(),
     // Lage und Blickrichtung (Gier) der beiden Kämpfer, für den Ablauf des Anlaufs
     fighters: [battleWinner, battleVictim].map((p) => p && { pos: p.group.position.toArray(), yaw: p.fig.root.rotation.y,

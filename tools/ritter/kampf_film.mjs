@@ -5,6 +5,8 @@
 //         public/assets/sets/ritter/kampf/kombi/dame_weiss-turm_schwarz
 // -> <ziel>/bilder/00000.jpg … (31,25 fps), <ziel>/info.json (Beginn des Kampfvideos in s, Ton). Den Film setzt
 //    tools/ritter/kampf_film.sh daraus zusammen. Beide Seiten zieht das Skript selbst (kein Computerzug).
+// LABEL=1: hinten an jeden Dateinamen, was gerade passiert (Zeit, Phase, gehen/drehen/stehen beider Kämpfer bzw.
+//    Videobild), z. B. 00123_t3.94s_anlauf_A-steht_O-dreht.jpg – zum Prüfen des Ablaufs Bild für Bild
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -33,9 +35,23 @@ try {
   const STEP = 32;
   const FPS = 1000 / STEP;
   let n = 0;
+  let lastYaw = null;
+  const label = async () => {
+    if (!process.env.LABEL) return '';
+    const s = await page.evaluate(() => window.chessApp.battleState());
+    const t = `_t${(n / FPS).toFixed(2)}s`;
+    if (!s.phase) return `${t}_ruhe`;
+    if (s.phase === 'video' || s.phase === 'videoEnde') return `${t}_video_bild${String(s.frame).padStart(3, '0')}_${s.segment ?? ''}`;
+    const yaw = s.fighters.map((f) => f?.yaw ?? 0);
+    const who = s.fighters.map((f, i) => (f?.walking ? 'geht'
+      : lastYaw && Math.abs(yaw[i] - lastYaw[i]) > 1e-3 ? 'dreht' : 'steht'));
+    lastYaw = yaw;
+    return `${t}_${s.phase}_A-${who[0]}_O-${who[1]}${s.pose ? '_studiopose' : ''}${s.loading ? '_laedt' : ''}`;
+  };
   const shot = async () => {
     await page.clock.runFor(STEP);
-    await page.screenshot({ path: `${dir}/bilder/${String(n).padStart(5, '0')}.jpg`, clip, type: 'jpeg', quality: 92 });
+    const l = await label();
+    await page.screenshot({ path: `${dir}/bilder/${String(n).padStart(5, '0')}${l}.jpg`, clip, type: 'jpeg', quality: 92 });
     n++;
   };
   for (let i = 0; i < 20; i++) await shot();   // Ruhe vor dem Zug
