@@ -11,9 +11,17 @@ ist per Agent Coding mit Claude Code entstanden, die Figuren mit lokal betrieben
 
 ![Ritter-Satz: blaue Ritter gegen rote, Partie im Mittelspiel](docs/ritter.jpg)
 
-![Kampfszene der Ritter: die blaue Dame vereist den roten Belagerungsturm, der Eisturm zerfällt](docs/ritter_dame_turm.webp)
+![Kampfszene der Ritter: die blaue Dame vereist den roten Springer, das Eis zerspringt](docs/ritter_dame_springer.webp)
 
-[Kampfszene Dame gegen Turm als Video mit Ton](docs/ritter_dame_turm.mp4)
+[Kampfszene Dame gegen Springer als Video mit Ton](docs/ritter_dame_springer.mp4)
+
+![Kampfszene der Ritter: der rote Läufer zerschlägt mit dem Hammer den blauen Belagerungsturm](docs/ritter_laeufer_turm.webp)
+
+[Kampfszene Läufer gegen Turm als Video mit Ton](docs/ritter_laeufer_turm.mp4)
+
+![Kampfszene der Ritter: der blaue König versteinert mit seinem Banner den roten Belagerungsturm, der Stein zerfällt](docs/ritter_koenig_turm.webp)
+
+[Kampfszene König gegen Turm als Video mit Ton](docs/ritter_koenig_turm.mp4)
 
 ## Starten
 
